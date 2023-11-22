@@ -52,6 +52,8 @@ char *nom_du_repertoire(char * courant) {
     struct dirent *entry;
     char* ref=calloc(PATH_MAX+1,sizeof(char));
     char* res=calloc(PATH_MAX,sizeof(char));
+    assert(ref!=NULL);
+    assert(res!=NULL);
     struct stat st;
 
     if (stat(courant, &st) == -1) {
@@ -137,18 +139,17 @@ int  construit_chemin_aux(char * courant, char * pwd) {
     else{
         char *repertoire = nom_du_repertoire(courant);
         if (repertoire == NULL) {
-            free(pwd);
-           
             return 0;
         }
         char * new_courant=calloc(PATH_MAX+1,sizeof(char));
+        assert(new_courant!=NULL);
         
         strcpy(new_courant,courant);
         sprintf(courant, "%s%s", new_courant, "/..");
         free(new_courant);
         char * new_pwd=calloc(PATH_MAX+1,sizeof(char));
+        assert(new_pwd!=NULL);
         strcpy(new_pwd,pwd);
-        printf("%s\n",courant);
         sprintf(pwd, "%s%s", repertoire, new_pwd);    
         free(repertoire);
         free(new_pwd);
@@ -160,8 +161,10 @@ char*  construit_chemin() {
     
     // courant est un chemin du style "./../.."
     char *courant = calloc (PATH_MAX+1,sizeof(char));
+    assert(courant!=NULL);
     sprintf(courant,"."); 
     char *  pwd = calloc (PATH_MAX+1,sizeof(char));
+    assert(pwd!=NULL);
     construit_chemin_aux(courant, pwd);
     free(courant);
     // Libérer pwd si construit_chemin_aux a retourné NULL

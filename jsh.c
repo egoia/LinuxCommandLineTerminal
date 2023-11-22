@@ -21,30 +21,21 @@ int nb_chiffres(int n){
     return res;
 }
 
-char* chemin_tronque(char* path, char* buffer){
-    /* "[nb de jobs]path$ " + couleurs */
-
+int chemin_tronque(char* path){
+    // "[nb de jobs]path$ " + couleurs 
     // 4 = "[]$ " 
     int taille_max_chemin = 30-4-nb_chiffres(nb_jobs);
-    char* new_path = malloc((taille_max_chemin+1)*(sizeof(char)));
-    assert(new_path!=NULL);
 
     // Si le chemin dépasse la taille max, on le tronque
     if(strlen(path)>taille_max_chemin){
         int debut = strlen(path)-(taille_max_chemin-3);
-        char* chem = malloc((taille_max_chemin+1)*(sizeof(char)));
-        assert(chem!=NULL);
-        strncpy(chem, path+debut, taille_max_chemin+3);
-        sprintf(new_path, "...%s", chem);
-        free(chem);
+        char* tmp = calloc(taille_max_chemin+1, sizeof(char));
+        strcpy(tmp, path);
+        sprintf(path, "...%s", tmp+debut);
+        free(tmp);
     }
     // Sinon, on le garde tel quel
-    else{
-        strcpy(new_path, path);
-    }
-    strcpy(buffer, new_path);
-    free(new_path);
-    return buffer;
+    return 0;
 }
 
 int evaluate_cmd(const char * cmd){
@@ -61,19 +52,27 @@ int evaluate_cmd(const char * cmd){
 int main(){
     puts("~ Mon terminal ~");
     while(1){
+        // la dernière valeur retournée
         int last_back_value = 99;
-        char* prompt_buffer = calloc(30+1, sizeof(char));
-        char* chemin = calloc(25+1, sizeof(char));
-        assert(prompt_buffer!=NULL);
-        assert(chemin!=NULL);
-        sprintf(prompt_buffer, "%s[%d]%s%s%s$ ", 
+        // le prompt
+        char* prompt_buffer = calloc(30+1,sizeof(char));
+        // le chemin du répértoire courant
+        char* chemin = construit_chemin();
+        // on tronque le chemin si nécessaire
+        chemin_tronque(chemin);
+        // on affiche notre prompt
+        sprintf(prompt_buffer,
+                "\001%s\002[%d]\001%s\002%s\001%s\002$ ", 
                 PURPLE_TEXT, nb_jobs, CYAN_TEXT, 
-                chemin_tronque(construit_chemin(),chemin), 
-                RESET_COLOR);
+                chemin, RESET_COLOR);
+        // on laisse la main à l'utilisateur
         char* ligne = readline(prompt_buffer);
+        // on récupère la ligne tapée par l'utilisateur et on l'évalue
         evaluate_cmd(ligne);
+        // on libère la mémoire allouée
+        free(chemin);
         free(ligne);
         free(prompt_buffer);
-        free(chemin);
     }
+    return 0;
 }

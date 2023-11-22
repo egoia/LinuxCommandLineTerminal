@@ -26,21 +26,23 @@ char* chemin_tronque(char* path, char* buffer){
 
     // 4 = "[]$ " 
     int taille_max_chemin = 30-4-nb_chiffres(nb_jobs);
-    char* new_path = malloc(taille_max_chemin*(sizeof(char)+1));
+    char* new_path = malloc((taille_max_chemin+1)*(sizeof(char)));
+    assert(new_path!=NULL);
 
     // Si le chemin dépasse la taille max, on le tronque
     if(strlen(path)>taille_max_chemin){
         int debut = strlen(path)-(taille_max_chemin-3);
-        char* chem = malloc((taille_max_chemin-3)*(sizeof(char)+1));
+        char* chem = malloc((taille_max_chemin+1)*(sizeof(char)));
+        assert(chem!=NULL);
         strncpy(chem, path+debut, taille_max_chemin+3);
-        strcat(new_path, "...");
-        strcat(new_path, chem);
+        sprintf(new_path, "...%s", chem);
         free(chem);
     }
     // Sinon, on le garde tel quel
     else{
         strcpy(new_path, path);
     }
+    strcpy(buffer, new_path);
     free(new_path);
     return buffer;
 }
@@ -60,14 +62,17 @@ int main(){
     puts("~ Mon terminal ~");
     while(1){
         int last_back_value = 99;
-        char* prompt_buffer = calloc(30, sizeof(char)+1);
-        char* chemin = calloc(25, sizeof(char)+1);
+        char* prompt_buffer = calloc(30+1, sizeof(char));
+        char* chemin = calloc(25+1, sizeof(char));
+        assert(prompt_buffer!=NULL);
+        assert(chemin!=NULL);
         sprintf(prompt_buffer, "%s[%d]%s%s%s$ ", 
                 PURPLE_TEXT, nb_jobs, CYAN_TEXT, 
                 chemin_tronque(construit_chemin(),chemin), 
                 RESET_COLOR);
         char* ligne = readline(prompt_buffer);
         evaluate_cmd(ligne);
+        free(ligne);
         free(prompt_buffer);
         free(chemin);
     }

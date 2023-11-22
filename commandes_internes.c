@@ -39,8 +39,9 @@ int mon_cd(const char* path){
 }
 
 //Cette fonction renvoie le nom du répertoire dans lequel on se trouve
+//Cette fonction renvoie le nom du répertoire dans lequel on se trouve
 char *nom_du_repertoire(char * courant) {
-    char *tmp = malloc((strlen(courant)+3)*sizeof(char)); // +3 pour "/.."
+    char *tmp = calloc((strlen(courant)+4),sizeof(char)); // +3 pour "/.."
     if (tmp== NULL) {
         perror("malloc");
         exit(EXIT_FAILURE);
@@ -49,11 +50,12 @@ char *nom_du_repertoire(char * courant) {
     //on ouvre le repertoire parent;
     DIR *dirp = opendir(tmp);
     struct dirent *entry;
-    char* ref=malloc(PATH_MAX);
-    char* res=malloc(PATH_MAX);
+    char* ref=calloc(PATH_MAX+1,sizeof(char));
+    char* res=calloc(PATH_MAX,sizeof(char));
     struct stat st;
 
     if (stat(courant, &st) == -1) {
+        
         perror("stat");
         return NULL;
     }
@@ -94,19 +96,19 @@ char *nom_du_repertoire(char * courant) {
 si son inoeud est egale à celui de son père
 */
 int estRacine(const char* courant){     
-    char* res =malloc(PATH_MAX*sizeof(char));
+    char* res =calloc(PATH_MAX+1,sizeof(char));
     DIR *dirp = opendir(courant);
     struct dirent *entry;
     struct stat st;
     if (stat(courant, &st) == -1) {
-        perror("stat");
         closedir(dirp);
-        free(res); 
-        return 0;
+        free(res);
+      perror("stat");
+      return 0;
     }
     int inoeud = st.st_ino;
     while((entry = readdir(dirp))){
-        sprintf(res, "%s/%s", courant, entry->d_name);
+         sprintf(res, "%s/%s", courant, entry->d_name);
         if (!strcmp(entry->d_name,"..")) {
              if(stat(res,&st)==-1){
                 closedir(dirp);
@@ -128,23 +130,44 @@ int estRacine(const char* courant){
  
 }
 //On construit le chemin de manière recursive en remontant vers la racine
-char *  construit_chemin_aux(char * courant, char * pwd) {
+int  construit_chemin_aux(char * courant, char * pwd) {
     if(estRacine(courant)){
-        return pwd;
+        return 1;
     }
     else{
-        return construit_chemin_aux(strcat(courant,"/.."),strcat(nom_du_repertoire(courant),pwd));
+        char *repertoire = nom_du_repertoire(courant);
+        if (repertoire == NULL) {
+            free(pwd);
+           
+            return 0;
+        }
+        char * new_courant=calloc(PATH_MAX+1,sizeof(char));
+        
+        strcpy(new_courant,courant);
+        sprintf(courant, "%s%s", new_courant, "/..");
+        free(new_courant);
+        char * new_pwd=calloc(PATH_MAX+1,sizeof(char));
+        strcpy(new_pwd,pwd);
+        printf("%s\n",courant);
+        sprintf(pwd, "%s%s", repertoire, new_pwd);    
+        free(repertoire);
+        free(new_pwd);
+        return construit_chemin_aux(courant, pwd);
     }
 }
-
 //cette fonction retournera la référence absolue du répertoire courant ./
 char*  construit_chemin() {
-    char *  pwd = malloc (PATH_MAX* sizeof(char));
+    
     // courant est un chemin du style "./../.."
-    char *courant = malloc (PATH_MAX*sizeof(char));
+    char *courant = calloc (PATH_MAX+1,sizeof(char));
     sprintf(courant,"."); 
-    pwd = construit_chemin_aux(courant, pwd);
+    char *  pwd = calloc (PATH_MAX+1,sizeof(char));
+    construit_chemin_aux(courant, pwd);
     free(courant);
+    // Libérer pwd si construit_chemin_aux a retourné NULL
+    if (pwd == NULL) {
+        return NULL;
+    }
     return pwd;
 }
 //affiche le chemin absolu du répertoire courant

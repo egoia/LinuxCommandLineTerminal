@@ -97,12 +97,10 @@ void evaluate_cmd(const char * ligne, int nbr_mots, char* previous_path){
         }
 
         else if(strcmp(mot,"pwd")==0){
-            puts("pwd");
             pwd();
         }
 
         else if(strcmp(mot,"exit")==0){
-            puts("exit");
             write(1,"exiting...\n", 12);
             exit(EXIT_SUCCESS);
         }
@@ -117,26 +115,29 @@ void evaluate_cmd(const char * ligne, int nbr_mots, char* previous_path){
     free(copy_line);
 }
 
-
+char* prompt(){
+    char* prompt_buffer = calloc(57,sizeof(char));
+    // le chemin du répértoire courant
+    char chemin[PATH_MAX+1];
+    getcwd(chemin,PATH_MAX);
+    char* cheminTronque = chemin_tronque(chemin);
+    // on met le chemin dans le prompt 
+    // (ainsi que le nb de jobs et le $)
+    snprintf(prompt_buffer, 56,
+            "%s[%d]%s%s%s$ ", 
+            PURPLE_TEXT, nb_jobs, CYAN_TEXT, 
+            cheminTronque, RESET_COLOR);
+    free(cheminTronque);
+    return prompt_buffer;
+}
 
 int main(){
     puts("~ Mon terminal ~");
+    // On initialise previous_path pour cd -
     char* previous_path = malloc(PATH_MAX);
     getcwd(previous_path, PATH_MAX);
     while(1){
-        // la dernière valeur retournée
-        int last_back_value = 99;
-        // le prompt
-        char* prompt_buffer = calloc(57,sizeof(char));
-        // le chemin du répértoire courant
-        char chemin[PATH_MAX+1];
-        getcwd(chemin,PATH_MAX);
-        char* cheminTronque = chemin_tronque(chemin);
-        // on affiche notre prompt
-        snprintf(prompt_buffer, 56,
-                "%s[%d]%s%s%s$ ", 
-                PURPLE_TEXT, nb_jobs, CYAN_TEXT, 
-                cheminTronque, RESET_COLOR);
+        char* prompt_buffer = prompt();
         // on laisse la main à l'utilisateur
         char* ligne = readline(prompt_buffer);
         // on récupère la ligne tapée par l'utilisateur et on l'évalue
@@ -145,7 +146,6 @@ int main(){
             evaluate_cmd(ligne, nbr_mots, previous_path);
         }
         // on libère la mémoire allouée
-        free(cheminTronque);
         free(ligne);
         free(prompt_buffer);
     }

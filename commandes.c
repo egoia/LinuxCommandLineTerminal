@@ -32,6 +32,8 @@ int pwd(){
   return 0;  
 
 }
-//int mon_exit(int val){
-//    return exit(val);
-//}
+
+int mon_exit(int val){
+    write(1,"fermeture...\n", 14);
+    exit(val);
+}

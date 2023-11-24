@@ -10,7 +10,7 @@
 #define RESET_COLOR "\033[0m"
 
 int nb_jobs = 0;
-
+int last_return_value=99;// la dernière valeur retournée
 int nb_chiffres(int n){
     if(n==0){ return 1;}
     int res = 0;
@@ -72,10 +72,10 @@ void evaluate_cmd(const char * ligne, int nbr_mots, char* previous_path){
 
                 mot = strtok_r(NULL,"\t ", &rest);
                 if(!strcmp(mot, "-")){
-                    mon_cd(previous_path);
+                    last_return_value=mon_cd(previous_path);
                 }
                 else{
-                    mon_cd(mot);
+                    last_return_value=mon_cd(mot);
                 }
 
                 strcpy(previous_path,cwd);
@@ -85,12 +85,13 @@ void evaluate_cmd(const char * ligne, int nbr_mots, char* previous_path){
                 char* cwd = malloc(PATH_MAX);;
                 getcwd(cwd, PATH_MAX);
 
-                mon_cd("/");
+                last_return_value=mon_cd("/");
 
                 strcpy(previous_path,cwd);
                 free(cwd);
             }
             else{
+                last_return_value=1;
                 write(1,"il y a trop d'argument pour la commande cd\n",44);
             }
 
@@ -104,9 +105,16 @@ void evaluate_cmd(const char * ligne, int nbr_mots, char* previous_path){
         else if(strcmp(mot,"exit")==0){
             puts("exit");
             write(1,"exiting...\n", 12);
+            last_return_value=0;
             exit(EXIT_SUCCESS);
         }
+        else if(strcmp(mot,"?")==0){
+            char val[3];
+            sprintf(val,"%d\n",last_return_value);
+            write(1,val,3);
+        }
         else{
+            last_return_value=1;
             write(2, mot, strlen(mot));
             write(2, " : Commande inconnue.\n", 23);
         }
@@ -124,8 +132,8 @@ int main(){
     char* previous_path = malloc(PATH_MAX);
     getcwd(previous_path, PATH_MAX);
     while(1){
-        // la dernière valeur retournée
-        int last_back_value = 99;
+        
+
         // le prompt
         char* prompt_buffer = calloc(57,sizeof(char));
         // le chemin du répértoire courant

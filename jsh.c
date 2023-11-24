@@ -97,9 +97,8 @@ void evaluate_cmd(const char * ligne, int nbr_mots, char* previous_path){
 
         }
 
-        else if(strcmp(mot,"pwd")==0){
-            puts("pwd");
-            pwd();
+        else if(strcmp(mot,"pwd")==0){        
+            last_return_value=pwd();
         }
 
         else if(strcmp(mot,"exit")==0){

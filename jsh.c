@@ -147,6 +147,7 @@ int main(){
         char* prompt_buffer = prompt();
         // on laisse la main à l'utilisateur
         char* ligne = readline(prompt_buffer);
+        add_history(ligne);
         // CTRL+D
         if(!ligne){
             mon_exit(EXIT_SUCCESS);

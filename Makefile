@@ -1,8 +1,8 @@
 CC = gcc
 CFLAGS = -Wall
-DEPS = commandes_internes.h
+DEPS = commandes.h
 EXEC = jsh
-OBJS = jsh.c commandes_internes.c
+OBJS = jsh.c commandes.c
 
 all : $(EXEC)
 

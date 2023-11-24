@@ -9,7 +9,6 @@
 #define CYAN_TEXT "\033[36m"
 #define RESET_COLOR "\033[0m"
 
-char* previous_path;
 int nb_jobs = 0;
 
 int nb_chiffres(int n){
@@ -54,7 +53,7 @@ int nombreMots(char* s){
     return nbr;
 }
 
-void evaluate_cmd(const char * ligne, int nbr_mots){
+void evaluate_cmd(const char * ligne, int nbr_mots, char* previous_path){
     char* copy_line = malloc(sizeof(char)*(strlen(ligne)+1));
     strcpy(copy_line,ligne);
     char* rest;
@@ -63,7 +62,7 @@ void evaluate_cmd(const char * ligne, int nbr_mots){
         if(strcmp(mot,"cd")==0){
             if(nbr_mots == 2){
                 free(previous_path);
-                char* cwd = NULL;
+                char* cwd = malloc(PATH_MAX);;
                 getcwd(cwd, PATH_MAX);
 
                 mot = strtok_r(NULL,"\t ", &rest);
@@ -73,7 +72,7 @@ void evaluate_cmd(const char * ligne, int nbr_mots){
             }
             else if(nbr_mots==1){
                 free(previous_path);
-                char* cwd = NULL;
+                char* cwd = malloc(PATH_MAX);;
                 getcwd(cwd, PATH_MAX);
 
                 mon_cd("");
@@ -109,14 +108,16 @@ void evaluate_cmd(const char * ligne, int nbr_mots){
 
 int main(){
     puts("~ Mon terminal ~");
+    char* previous_path = malloc(PATH_MAX);
     getcwd(previous_path, PATH_MAX);
     while(1){
         // la dernière valeur retournée
         int last_back_value = 99;
         // le prompt
-        char* prompt_buffer = calloc(30+1,sizeof(char));
+        char* prompt_buffer = calloc(53,sizeof(char));
         // le chemin du répértoire courant
-        char* chemin = construit_chemin();
+        char* chemin = malloc(PATH_MAX);
+        getcwd(chemin,PATH_MAX);
         // on tronque le chemin si nécessaire
         chemin_tronque(chemin);
         // on affiche notre prompt
@@ -124,12 +125,13 @@ int main(){
                 "\001%s\002[%d]\001%s\002%s\001%s\002$ ", 
                 PURPLE_TEXT, nb_jobs, CYAN_TEXT, 
                 chemin, RESET_COLOR);
+        printf("%s %d \n",prompt_buffer,strlen(prompt_buffer));
         // on laisse la main à l'utilisateur
         char* ligne = readline(prompt_buffer);
         // on récupère la ligne tapée par l'utilisateur et on l'évalue
         int nbr_mots = nombreMots(ligne);
         if(nbr_mots>0){
-            evaluate_cmd(ligne, nbr_mots);
+            evaluate_cmd(ligne, nbr_mots, previous_path);
         }
         // on libère la mémoire allouée
         free(chemin);

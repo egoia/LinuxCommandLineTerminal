@@ -10,7 +10,7 @@
 #define RESET_COLOR "\033[0m"
 
 int nb_jobs = 0;
-
+int last_return_value=99;// la dernière valeur retournée
 int nb_chiffres(int n){
     if(n==0){ return 1;}
     int res = 0;
@@ -72,10 +72,10 @@ void evaluate_cmd(const char * ligne, int nbr_mots, char* previous_path){
 
                 mot = strtok_r(NULL,"\t ", &rest);
                 if(!strcmp(mot, "-")){
-                    mon_cd(previous_path);
+                    last_return_value=mon_cd(previous_path);
                 }
                 else{
-                    mon_cd(mot);
+                    last_return_value=mon_cd(mot);
                 }
 
                 strcpy(previous_path,cwd);
@@ -85,26 +85,30 @@ void evaluate_cmd(const char * ligne, int nbr_mots, char* previous_path){
                 char* cwd = malloc(PATH_MAX);;
                 getcwd(cwd, PATH_MAX);
 
-                mon_cd("/");
+                last_return_value=mon_cd("/");
 
                 strcpy(previous_path,cwd);
                 free(cwd);
             }
             else{
+                last_return_value=1;
                 write(1,"il y a trop d'argument pour la commande cd\n",44);
             }
 
         }
 
         else if(strcmp(mot,"pwd")==0){
-            puts("pwd");
-            pwd();
+            last_return_value=pwd();
         }
 
         else if(strcmp(mot,"exit")==0){
-            puts("exit");
-            write(1,"exiting...\n", 12);
-            exit(EXIT_SUCCESS);
+            last_return_value=0;
+            mon_exit(EXIT_SUCCESS);
+        }
+        else if(strcmp(mot,"?")==0){
+            char val[3];
+            sprintf(val,"%d\n",last_return_value);
+            write(1,val,3);
         }
 
         else{
@@ -140,10 +144,7 @@ void evaluate_cmd(const char * ligne, int nbr_mots, char* previous_path){
                     int status;
                     wait(&status);
                     if(WIFEXITED(status)){
-                        int fork_return = WEXITSTATUS(status);
-                        if(fork_return!=0){
-                            printf("La commande externe s'est terminée avec la valeur de retour : %d\n", fork_return);
-                        }
+                        last_return_value = WEXITSTATUS(status);
                     }
                     break;
             }
@@ -155,35 +156,42 @@ void evaluate_cmd(const char * ligne, int nbr_mots, char* previous_path){
     free(copy_line);
 }
 
-
+char* prompt(){
+    char* prompt_buffer = calloc(57,sizeof(char));
+    // le chemin du répértoire courant
+    char chemin[PATH_MAX+1];
+    getcwd(chemin,PATH_MAX);
+    char* cheminTronque = chemin_tronque(chemin);
+    // on met le chemin dans le prompt 
+    // (ainsi que le nb de jobs et le $)
+    snprintf(prompt_buffer, 56,
+            "%s[%d]%s%s%s$ ", 
+            PURPLE_TEXT, nb_jobs, CYAN_TEXT, 
+            cheminTronque, RESET_COLOR);
+    free(cheminTronque);
+    return prompt_buffer;
+}
 
 int main(){
     puts("~ Mon terminal ~");
+    // On initialise previous_path pour cd -
     char* previous_path = malloc(PATH_MAX);
     getcwd(previous_path, PATH_MAX);
     while(1){
-        // la dernière valeur retournée
-        int last_back_value = 99;
-        // le prompt
-        char* prompt_buffer = calloc(57,sizeof(char));
-        // le chemin du répértoire courant
-        char chemin[PATH_MAX+1];
-        getcwd(chemin,PATH_MAX);
-        char* cheminTronque = chemin_tronque(chemin);
-        // on affiche notre prompt
-        snprintf(prompt_buffer, 56,
-                "%s[%d]%s%s%s$ ", 
-                PURPLE_TEXT, nb_jobs, CYAN_TEXT, 
-                cheminTronque, RESET_COLOR);
+        char* prompt_buffer = prompt();
         // on laisse la main à l'utilisateur
         char* ligne = readline(prompt_buffer);
+        add_history(ligne);
+        // CTRL+D
+        if(!ligne){
+            mon_exit(EXIT_SUCCESS);
+        }
         // on récupère la ligne tapée par l'utilisateur et on l'évalue
         int nbr_mots = nombreMots(ligne);
         if(nbr_mots>0){
             evaluate_cmd(ligne, nbr_mots, previous_path);
         }
         // on libère la mémoire allouée
-        free(cheminTronque);
         free(ligne);
         free(prompt_buffer);
     }

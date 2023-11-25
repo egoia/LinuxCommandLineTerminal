@@ -106,9 +106,47 @@ void evaluate_cmd(const char * ligne, int nbr_mots, char* previous_path){
             write(1,"exiting...\n", 12);
             exit(EXIT_SUCCESS);
         }
+
         else{
-            write(2, mot, strlen(mot));
-            write(2, " : Commande inconnue.\n", 23);
+            char** argv = malloc((nbr_mots+1)*sizeof(char*));
+            argv[0] =strdup(mot);
+            for(int i = 1; i<nbr_mots;++i){
+                char* arg = strtok_r(NULL," \t", &rest);
+                *(argv+i) = malloc(sizeof(char)*(strlen(arg)+1));
+                *(argv+i) = strdup(arg);
+            }
+            *(argv+nbr_mots)=NULL;
+
+            pid_t fils;
+            switch(fils=fork()){
+                case -1 : 
+                    perror("fork\n");
+                    break;
+                case 0 :
+                    if(execvp(mot, argv)==-1){
+                        if(errno == ENOENT){
+                            write(2, mot, strlen(mot));
+                            write(2, " : Commande inconnue.\n", 23);
+                        }
+                        else if(errno == EINVAL){
+                            perror("Arguments invalides\n");
+                        }
+                        else{
+                            perror("Erreur d'exécution de la commande externe\n");
+                        }
+                        exit(EXIT_SUCCESS);
+                    }
+                default :
+                    int status;
+                    wait(&status);
+                    if(WIFEXITED(status)){
+                        int fork_return = WEXITSTATUS(status);
+                        if(fork_return!=0){
+                            printf("La commande externe s'est terminée avec la valeur de retour : %d\n", fork_return);
+                        }
+                    }
+                    break;
+            }
         }
         while(mot!=NULL){//sert a s'assurer que strtok finit a NULL pour éviter les problèmes de thread
             mot = strtok_r(NULL," \t", &rest);

@@ -34,6 +34,7 @@ int pwd(){
 }
 
 int mon_exit(int val){
-    write(1,"fermeture...\n", 14);
+    //write(1,"fermeture...\n", 14);
+    printf("%d\n",val);
     exit(val);
 }

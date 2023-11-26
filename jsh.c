@@ -102,8 +102,13 @@ void evaluate_cmd(const char * ligne, int nbr_mots, char* previous_path){
         }
 
         else if(strcmp(mot,"exit")==0){
+            if(nbr_mots==2){
             last_return_value=0;
-            mon_exit(EXIT_SUCCESS);
+            mot = strtok_r(NULL,"\t ", &rest);
+            int val =atoi(mot);
+            mon_exit(val);
+            }
+            else { mon_exit(last_return_value);}
         }
         else if(strcmp(mot,"?")==0){
             char val[3];
@@ -111,9 +116,11 @@ void evaluate_cmd(const char * ligne, int nbr_mots, char* previous_path){
             write(1,val,3);
         }
         else{
-            last_return_value=1;
+          last_return_value=1;
             write(2, mot, strlen(mot));
             write(2, " : Commande inconnue.\n", 23);
+
+            
         }
         while(mot!=NULL){//sert a s'assurer que strtok finit a NULL pour éviter les problèmes de thread
             mot = strtok_r(NULL," \t", &rest);
@@ -146,10 +153,12 @@ int main(){
     while(1){
         char* prompt_buffer = prompt();
         // on laisse la main à l'utilisateur
+        rl_outstream = stderr;
         char* ligne = readline(prompt_buffer);
         add_history(ligne);
         // CTRL+D
         if(!ligne){
+            puts("ici");
             mon_exit(EXIT_SUCCESS);
         }
         // on récupère la ligne tapée par l'utilisateur et on l'évalue

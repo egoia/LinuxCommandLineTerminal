@@ -116,7 +116,6 @@ void evaluate_cmd(const char * ligne, int nbr_mots, char* previous_path){
             argv[0] =strdup(mot);
             for(int i = 1; i<nbr_mots;++i){
                 char* arg = strtok_r(NULL," \t", &rest);
-                *(argv+i) = malloc(sizeof(char)*(strlen(arg)+1));
                 *(argv+i) = strdup(arg);
             }
             *(argv+nbr_mots)=NULL;
@@ -148,6 +147,10 @@ void evaluate_cmd(const char * ligne, int nbr_mots, char* previous_path){
                     }
                     break;
             }
+            for(int i = 0; i<nbr_mots;++i){
+                free(*(argv+i));
+            }
+            free(argv);
         }
         while(mot!=NULL){//sert a s'assurer que strtok finit a NULL pour éviter les problèmes de thread
             mot = strtok_r(NULL," \t", &rest);

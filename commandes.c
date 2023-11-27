@@ -26,15 +26,18 @@ int mon_cd(const char* path){
 //affiche le chemin absolu du répertoire courant
 int pwd(){
   char * pwd=calloc(PATH_MAX+1,sizeof(char));
-  getcwd(pwd,PATH_MAX);
-  printf("%s\n", pwd);
+  if(getcwd(pwd,PATH_MAX+1)==NULL){
+    free(pwd);
+    return 1;
+  }
+  write(1,pwd,strlen(pwd));
+  write(1,"\n",1);
   free(pwd);
   return 0;  
 
 }
 
 int mon_exit(int val){
-    //write(1,"fermeture...\n", 14);
-    printf("%d\n",val);
+    //write(1,"fermeture...\n", 13);
     exit(val);
 }

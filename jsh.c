@@ -59,7 +59,7 @@ int nombreMots(char* s){
     return nbr;
 }
 
-void evaluate_cmd(const char * ligne, int nbr_mots, char* previous_path){
+void evaluate_cmd(char * ligne, int nbr_mots, char* previous_path, char* prompt_buffer){
     char* copy_line = malloc(sizeof(char)*(strlen(ligne)+1));
     strcpy(copy_line,ligne);
     char* rest;
@@ -103,6 +103,10 @@ void evaluate_cmd(const char * ligne, int nbr_mots, char* previous_path){
 
         else if(strcmp(mot,"exit")==0){
             last_return_value=0;
+            free(copy_line);
+            free(ligne);
+            free(previous_path);
+            free(prompt_buffer);
             mon_exit(EXIT_SUCCESS);
         }
         else if(strcmp(mot,"?")==0){
@@ -137,6 +141,11 @@ void evaluate_cmd(const char * ligne, int nbr_mots, char* previous_path){
                         else{
                             perror("Erreur d'exécution de la commande externe\n");
                         }
+                        for(int i = 0; i<nbr_mots;++i){
+                            free(*(argv+i));
+                        }
+                        free(argv);
+                        free(copy_line);
                         exit(EXIT_SUCCESS);
                     }
                 default :
@@ -162,7 +171,7 @@ void evaluate_cmd(const char * ligne, int nbr_mots, char* previous_path){
 char* prompt(){
     char* prompt_buffer = calloc(57,sizeof(char));
     // le chemin du répértoire courant
-    char chemin[PATH_MAX+1];
+    char* chemin = calloc(PATH_MAX+1,sizeof(char));
     getcwd(chemin,PATH_MAX);
     char* cheminTronque = chemin_tronque(chemin);
     // on met le chemin dans le prompt 
@@ -171,6 +180,7 @@ char* prompt(){
             "%s[%d]%s%s%s$ ", 
             PURPLE_TEXT, nb_jobs, CYAN_TEXT, 
             cheminTronque, RESET_COLOR);
+    free(chemin);
     free(cheminTronque);
     return prompt_buffer;
 }
@@ -192,11 +202,12 @@ int main(){
         // on récupère la ligne tapée par l'utilisateur et on l'évalue
         int nbr_mots = nombreMots(ligne);
         if(nbr_mots>0){
-            evaluate_cmd(ligne, nbr_mots, previous_path);
+            evaluate_cmd(ligne, nbr_mots, previous_path, prompt_buffer);
         }
         // on libère la mémoire allouée
         free(ligne);
         free(prompt_buffer);
     }
+    free(previous_path);
     return 0;
 }

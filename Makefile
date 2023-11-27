@@ -15,5 +15,8 @@ jsh : $(OBJS)
 run : 
 	./jsh
 
+test : 
+	valgrind ./jsh
+
 clean:
 	rm -rf $(EXEC) *.o

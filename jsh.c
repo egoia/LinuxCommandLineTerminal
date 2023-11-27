@@ -119,7 +119,7 @@ void evaluate_cmd(char * ligne, int nbr_mots, char* previous_path, char* prompt_
             
         }
         else if(strcmp(mot,"?")==0){
-            fprintf(stdout, "%d\n", last_return_value); // Écrit l'entier dans le flux de sortie stdout suivi d'un saut de ligne
+            fprintf(stdout, "%d\n", last_return_value); 
             last_return_value = 0;
         }
 

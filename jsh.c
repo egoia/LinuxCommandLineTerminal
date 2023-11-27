@@ -86,7 +86,7 @@ void evaluate_cmd(char * ligne, int nbr_mots, char* previous_path, char* prompt_
                 char* cwd = malloc(PATH_MAX);;
                 getcwd(cwd, PATH_MAX);
 
-                last_return_value=mon_cd("/");
+                last_return_value=mon_cd("~");
 
                 strcpy(previous_path,cwd);
                 free(cwd);
@@ -102,12 +102,23 @@ void evaluate_cmd(char * ligne, int nbr_mots, char* previous_path, char* prompt_
             last_return_value=pwd();
         }
 
+        /*else if(nbr_mots==1 && strncmp(mot,"./",2)==0){
+            int val = system(mot);
+            if(WIFEXITED(val)){
+                last_return_value = WEXITSTATUS(val);
+            }
+            else{
+                last_return_value = 1;
+                perror("L'exécution du programme a échoué.\n");
+            }
+        }*/
+
         else if(strcmp(mot,"exit")==0){
             if(nbr_mots==2){
-            last_return_value=0;
-            mot = strtok_r(NULL,"\t ", &rest);
-            int val =atoi(mot);
-            mon_exit(val);
+                last_return_value=0;
+                mot = strtok_r(NULL,"\t ", &rest);
+                int val =atoi(mot);
+                mon_exit(val);
             }
             else {
                 free(copy_line);
@@ -209,8 +220,7 @@ int main(){
         add_history(ligne);
         // CTRL+D
         if(!ligne){
-            puts("ici");
-            mon_exit(EXIT_SUCCESS);
+            mon_exit(last_return_value);
         }
         // on récupère la ligne tapée par l'utilisateur et on l'évalue
         int nbr_mots = nombreMots(ligne);

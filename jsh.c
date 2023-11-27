@@ -119,10 +119,8 @@ void evaluate_cmd(char * ligne, int nbr_mots, char* previous_path, char* prompt_
             
         }
         else if(strcmp(mot,"?")==0){
-            char val[3];
-            sprintf(val,"%d\n",last_return_value);
+            fprintf(stdout, "%d\n", last_return_value); // Écrit l'entier dans le flux de sortie stdout suivi d'un saut de ligne
             last_return_value = 0;
-            write(1,val,3);
         }
 
         else{
@@ -198,6 +196,7 @@ char* prompt(){
 }
 
 int main(){
+    rl_outstream = stderr;
     write(1,"~ Mon terminal ~\n",17);
     // On initialise previous_path pour cd -
     char* previous_path = malloc(PATH_MAX);
@@ -205,7 +204,7 @@ int main(){
     while(1){
         char* prompt_buffer = prompt();
         // on laisse la main à l'utilisateur
-        rl_outstream = stderr;
+        
         char* ligne = readline(prompt_buffer);
         add_history(ligne);
         // CTRL+D

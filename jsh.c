@@ -10,8 +10,10 @@
 #define RESET_COLOR "\033[0m"
 
 int nb_jobs = 0;
-int last_return_value=0;// la dernière valeur retournée
+int last_return_value=0; // la dernière valeur retournée
 
+// pour la taille du prompt 
+// en fonction du nbr de jobs
 int nb_chiffres(int n){
     if(n==0){ return 1;}
     int res = 0;
@@ -22,6 +24,9 @@ int nb_chiffres(int n){
     return res;
 }
 
+// fonction pour tronquer le chemin 
+// en fonction de la taille du reste
+// des éléments du prompt 
 char* chemin_tronque(char* path){
     /* "[nb de jobs]path$ " + couleurs */
     // 4 = "[]$ " 
@@ -44,7 +49,7 @@ char* chemin_tronque(char* path){
     return new_path;
 }
 
-
+//compte le nombre de mots d'une chaine de characteres
 int nombreMots(char* s){
     int size = (strlen(s)+1);
     char* copy = malloc(size*sizeof(char));
@@ -64,25 +69,28 @@ void evaluate_cmd(char * ligne, int nbr_mots, char* previous_path, char* prompt_
     char* copy_line = malloc(sizeof(char)*(strlen(ligne)+1));
     strcpy(copy_line,ligne);
     char* rest;
+    //on découpe la ligne en mots
     char* mot = strtok_r(copy_line,"\t ", &rest);
+    //on cherche quelle commande est appelée
     if(mot!=NULL){
-        if(strcmp(mot,"cd")==0){
+        if(strcmp(mot,"cd")==0){//commande cd
             if(nbr_mots == 2){
+                //on enregistre le chemin avant de se deplacer pour cd -
                 char* cwd = malloc(PATH_MAX);;
                 getcwd(cwd, PATH_MAX);
 
                 mot = strtok_r(NULL,"\t ", &rest);
-                if(!strcmp(mot, "-")){
+                if(!strcmp(mot, "-")){//cas cd -
                     last_return_value=mon_cd(previous_path);
                 }
-                else{
+                else{//cas cd chemin
                     last_return_value=mon_cd(mot);
                 }
 
                 strcpy(previous_path,cwd);
                 free(cwd);
             }
-            else if(nbr_mots==1){
+            else if(nbr_mots==1){//cas cd
                 char* cwd = malloc(PATH_MAX);;
                 getcwd(cwd, PATH_MAX);
 
@@ -91,36 +99,25 @@ void evaluate_cmd(char * ligne, int nbr_mots, char* previous_path, char* prompt_
                 strcpy(previous_path,cwd);
                 free(cwd);
             }
-            else{
+            else{//erreur de cd
                 last_return_value=1;
                 write(1,"Il y a trop d'arguments pour la commande cd.\n",45);
             }
 
         }
 
-        else if(strcmp(mot,"pwd")==0){
+        else if(strcmp(mot,"pwd")==0){//commande pwd
             last_return_value=pwd();
         }
 
-        /*else if(nbr_mots==1 && strncmp(mot,"./",2)==0){
-            int val = system(mot);
-            if(WIFEXITED(val)){
-                last_return_value = WEXITSTATUS(val);
-            }
-            else{
-                last_return_value = 1;
-                perror("L'exécution du programme a échoué.\n");
-            }
-        }*/
-
-        else if(strcmp(mot,"exit")==0){
-            if(nbr_mots==2){
+        else if(strcmp(mot,"exit")==0){//commande exit
+            if(nbr_mots==2){//cas exit val
                 last_return_value=0;
                 mot = strtok_r(NULL,"\t ", &rest);
                 int val =atoi(mot);
                 mon_exit(val);
             }
-            else {
+            else {//cas exit
                 free(copy_line);
                 free(ligne);
                 free(previous_path);
@@ -130,11 +127,13 @@ void evaluate_cmd(char * ligne, int nbr_mots, char* previous_path, char* prompt_
             
         }
         else if(strcmp(mot,"?")==0){
+            //on affiche la dernière valeur de retour, mise à jour à chaque commande
             fprintf(stdout, "%d\n", last_return_value); 
             last_return_value = 0;
         }
 
-        else{
+        else{//commande externe
+            //on alloue le tableau d'arguments et on le remplit
             char** argv = malloc((nbr_mots+1)*sizeof(char*));
             argv[0] =strdup(mot);
             for(int i = 1; i<nbr_mots;++i){
@@ -144,13 +143,14 @@ void evaluate_cmd(char * ligne, int nbr_mots, char* previous_path, char* prompt_
             *(argv+nbr_mots)=NULL;
 
             pid_t fils;
+            //on crée le processus fils qui executera la commande
             switch(fils=fork()){
-                case -1 : 
+                case -1 : //le fork n'a pas marché
                     perror("fork\n");
                     last_return_value=1;
                     break;
-                case 0 :
-                    if(execvp(mot, argv)==-1){
+                case 0 ://le code du fils
+                    if(execvp(mot, argv)==-1){//si l'execution ne marche pas on écrit le message d'erreur qui convient
                         last_return_value=1;
                         if(errno == ENOENT){
                             write(2, mot, strlen(mot));
@@ -169,14 +169,15 @@ void evaluate_cmd(char * ligne, int nbr_mots, char* previous_path, char* prompt_
                         free(copy_line);
                         exit(last_return_value);
                     }
-                default :
+                default ://le code du père
                     int status;
                     wait(&status);
-                    if(WIFEXITED(status)){
+                    if(WIFEXITED(status)){//on récupère la valeur de retour du processus fils
                         last_return_value = WEXITSTATUS(status);
                     }
                     break;
             }
+            //on libère la mémoire allouée pour le tableau
             for(int i = 0; i<nbr_mots;++i){
                 free(*(argv+i));
             }
@@ -195,9 +196,10 @@ char* prompt(){
     char* chemin = calloc(PATH_MAX+1,sizeof(char));
     getcwd(chemin,PATH_MAX);
     char* cheminTronque = chemin_tronque(chemin);
-    // on met le chemin dans le prompt 
-    // (ainsi que le nb de jobs et le $)
-    snprintf(prompt_buffer, 56,
+    // on met le chemin (tronqué) dans le prompt 
+    // (ainsi que le nb de jobs et les couleurs)
+    int taille = strlen(cheminTronque) + nb_chiffres(nb_jobs) + 19 + 4;
+    snprintf(prompt_buffer, taille,
             "%s[%d]%s%s%s$ ", 
             PURPLE_TEXT, nb_jobs, CYAN_TEXT, 
             cheminTronque, RESET_COLOR);
@@ -207,17 +209,20 @@ char* prompt(){
 }
 
 int main(){
+    // pour le readline
     rl_outstream = stderr;
     write(1,"~ Mon terminal ~\n",17);
     // On initialise previous_path pour cd -
     char* previous_path = malloc(PATH_MAX);
     getcwd(previous_path, PATH_MAX);
+    // on ouvre notre terminal
     while(1){
         char* prompt_buffer = prompt();
+
         // on laisse la main à l'utilisateur
-        
         char* ligne = readline(prompt_buffer);
-        add_history(ligne);
+        add_history(ligne); // pour utiliser les flèches
+
         // CTRL+D
         if(!ligne){
             mon_exit(last_return_value);

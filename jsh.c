@@ -1,6 +1,4 @@
-#include "commandes.h"
-#include <readline/readline.h>
-#include <readline/history.h>
+#include "jsh.h"
 
 #define RED_TEXT "\033[1;31m"
 #define GREEN_TEXT "\033[1;32m"

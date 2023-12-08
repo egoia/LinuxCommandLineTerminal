@@ -1,27 +1,127 @@
-#include "jsh.h"
-#include "commandes.h"
+#include "redirections.h"
 
 void print_errors(){
     switch(errno){
         case EACCES : 
-            perror("ERREUR : Permissions insuffisantes.\n");
+            perror("ERREUR : Permissions insuffisantes.");
             break;
         case EEXIST :
-            perror("ERREUR : Le fichier existe déjà.\n");
+            perror("ERREUR : Le fichier existe déjà.");
             break;
         case EISDIR :
-            perror("ERREUR : C'est un répertoire.\n");
+            perror("ERREUR : C'est un répertoire.");
             break;
         case ENOENT :
-            perror("ERREUR : Le fichier n'existe pas.\n");
+            perror("ERREUR : Le fichier n'existe pas.");
             break;
         default : 
-            perror("ERREUR : Ouverture du fichier impossible.\n");
+            perror("ERREUR : Ouverture du fichier impossible.");
             break;
     }
 }
 
-int redirect(const char* fic, int nbCommandes, char* commandes[][3], const char* type){
+int redirect(char* fic, char* type){
+    if(is_redirect(type)){
+        if(!strcmp(type,"<")){
+            int fd = open(fic, O_RDONLY);
+            if(fd==-1){
+                print_errors();
+                return 1;
+            }   
+            if(dup2(fd,STDIN_FILENO)==-1){
+                close(fd);
+                perror("ERREUR : dup2 (redirect)");
+                return 1;
+            }
+            close(fd);
+        }
+        else if(!strcmp(type,">")){
+            int fd = open(fic, O_WRONLY|O_CREAT|O_EXCL, 0600);
+            if(fd==-1){
+                print_errors();
+                return 1;
+            }   
+            if(dup2(fd,STDOUT_FILENO)==-1){
+                close(fd);
+                perror("ERREUR : dup2 (redirect)");
+                return 1;
+            }
+            close(fd);
+        }
+        else if(!strcmp(type,">|")){
+            int fd = open(fic, O_WRONLY|O_TRUNC|O_CREAT, 0600);
+            if(fd==-1){
+                print_errors();
+                return 1;
+            }   
+            if(dup2(fd,STDOUT_FILENO)==-1){
+                close(fd);
+                perror("ERREUR : dup2 (redirect)");
+                return 1;
+            }
+            close(fd);
+        }
+        else if(!strcmp(type,">>")){
+            int fd = open(fic, O_WRONLY|O_APPEND|O_CREAT, 0600);
+            if(fd==-1){
+                print_errors();
+                return 1;
+            } 
+            if(dup2(fd,STDOUT_FILENO)==-1){
+                close(fd);
+                perror("ERREUR : dup2 (redirect)");
+                return 1;
+            }
+            close(fd);
+        }
+        else if(!strcmp(type,"2>")){
+            int fd = open(fic, O_WRONLY|O_CREAT|O_EXCL, 0600);
+            if(fd==-1){
+                print_errors();
+                return 1;
+            }   
+            if(dup2(fd,2)==-1){
+                close(fd);
+                perror("ERREUR : dup2 (redirect)");
+                return 1;
+            }
+            close(fd);
+        }
+        else if(!strcmp(type,"2>|")){
+            int fd = open(fic, O_WRONLY|O_TRUNC|O_CREAT, 0600);
+            if(fd==-1){
+                print_errors();
+                return 1;
+            }   
+            if(dup2(fd,2)==-1){
+                close(fd);
+                perror("ERREUR : dup2 (redirect)");
+                return 1;
+            }
+            close(fd);
+        }
+        else if(!strcmp(type,"2>>")){
+            int fd = open(fic, O_WRONLY|O_APPEND|O_CREAT, 0600);
+            if(fd==-1){
+                print_errors();
+                return 1;
+            }
+            if(dup2(fd,2)==-1){
+                close(fd);
+                perror("ERREUR : dup2 (redirect)");
+                return 1;
+            }
+            close(fd);
+        }
+    }
+    else{
+        perror("La redirection n'est pas reconnue");
+        return 1;
+    }
+    return 0;
+}
+
+/*int redirect(const char* fic, int nbCommandes, char* commandes[][3], const char* type){
     int pipes[nbCommandes - 1][2];
 
     // Créer les pipes
@@ -46,8 +146,8 @@ int redirect(const char* fic, int nbCommandes, char* commandes[][3], const char*
 
             // Fermer les extrémités inutilisées des tubes
             if (i < nbCommandes- 1) {
-                close(pipes[i][0]); // Extrémité de lecture du tube actuel
-                close(pipes[i][1]); // Extrémité d'écriture du tube suivant
+                close(pipes[i][0]); 
+                close(pipes[i][1]); 
             }
 
             // Rediriger l'entrée standard depuis le tube précédent
@@ -136,9 +236,9 @@ int redirect(const char* fic, int nbCommandes, char* commandes[][3], const char*
                 dup2(pipes[i][1], STDOUT_FILENO);
                 close(pipes[i][1]);
             }
-            if(/* executer la commande commandes[i][0] commandes[i] ici ==1*/0){
-                return 1;
-            }
+    }
+    if(!){
+
     }
     else{
         if(i>0){
@@ -149,13 +249,11 @@ int redirect(const char* fic, int nbCommandes, char* commandes[][3], const char*
         }
         wait(NULL);
     }
-    /*if(!strcmp(type,"|")){
-        // pipes, *ELYAS*
-    }*/
     }
     for(int i = 0; i<nbCommandes; ++i){
         close(pipes[i][0]);
         close(pipes[i][1]);
-    }
+    } 
     return 0;
 }
+*/

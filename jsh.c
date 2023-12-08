@@ -1,4 +1,6 @@
 #include "jsh.h"
+#include "commandes.h"
+#include "redirections.h"
 
 #define RED_TEXT "\033[1;31m"
 #define GREEN_TEXT "\033[1;32m"
@@ -63,18 +65,79 @@ int nombreMots(char* s){
     return nbr;
 }
 
-void evaluate_cmd(char * ligne, int nbr_mots, char* previous_path, char* prompt_buffer){
+bool is_redirect(char* r){
+    return (strstr(" < > >| >> 2> 2>| 2>> ",r)!=NULL
+            && (strcmp(r,"2")!=0) && (strcmp(r,"|")!=0));
+}
+
+int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer){
     char* copy_line = malloc(sizeof(char)*(strlen(ligne)+1));
     strcpy(copy_line,ligne);
     char* rest;
-    //on découpe la ligne en mots
     char* mot = strtok_r(copy_line,"\t ", &rest);
+    if(mot!=NULL){
+        char* cmd = malloc(sizeof(char)*(strlen(ligne)+1));
+        strcpy(cmd,mot);
+        mot = strtok_r(NULL,"\t ", &rest);
+        while(mot!=NULL && !is_redirect(mot)){
+            strcat(cmd, " ");
+            strcat(cmd, mot);
+            mot = strtok_r(NULL,"\t ", &rest);
+        }
+
+        int original_stdout = dup(1);
+        int original_stdin = dup(0);
+        int original_stderr = dup(2);
+
+        while(mot!=NULL){
+            char* type = strdup(mot);
+            mot = strtok_r(NULL,"\t ", &rest);
+            char* fic = strdup(mot);
+            if(redirect(fic, type)==1){
+                free(copy_line);
+                free(cmd);
+                free(fic);
+                free(type);
+                return 1;
+            }
+            free(fic);
+            free(type);
+        }
+
+        int nbr_mots = nombreMots(cmd);
+        if(nbr_mots>0){
+            evaluate_cmd(cmd, nbr_mots, previous_path, prompt_buffer);
+            dup2(original_stdin, 0);
+            dup2(original_stdout, 1);
+            dup2(original_stderr, 2);
+            free(copy_line);
+            free(cmd);
+            return 0;
+        }
+
+        dup2(original_stdin, 0);
+        dup2(original_stdout, 1);
+        dup2(original_stderr, 2);
+        free(copy_line);
+        free(cmd);
+        return 1;
+    }
+    free(copy_line);
+    return 1;
+}
+
+void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_buffer){
+    char* copy_cmd = malloc(sizeof(char)*(strlen(cmd)+1));
+    strcpy(copy_cmd,cmd);
+    char* rest;
+    //on découpe la ligne en mots
+    char* mot = strtok_r(copy_cmd,"\t ", &rest);
     //on cherche quelle commande est appelée
     if(mot!=NULL){
         if(strcmp(mot,"cd")==0){//commande cd
             if(nbr_mots == 2){
                 //on enregistre le chemin avant de se deplacer pour cd -
-                char* cwd = malloc(PATH_MAX);;
+                char* cwd = malloc(PATH_MAX);
                 getcwd(cwd, PATH_MAX);
 
                 mot = strtok_r(NULL,"\t ", &rest);
@@ -89,7 +152,7 @@ void evaluate_cmd(char * ligne, int nbr_mots, char* previous_path, char* prompt_
                 free(cwd);
             }
             else if(nbr_mots==1){//cas cd
-                char* cwd = malloc(PATH_MAX);;
+                char* cwd = malloc(PATH_MAX);
                 getcwd(cwd, PATH_MAX);
 
                 last_return_value=mon_cd("~");
@@ -116,8 +179,8 @@ void evaluate_cmd(char * ligne, int nbr_mots, char* previous_path, char* prompt_
                 mon_exit(val);
             }
             else {//cas exit
-                free(copy_line);
-                free(ligne);
+                free(copy_cmd);
+                free(cmd);
                 free(previous_path);
                 free(prompt_buffer);
                 mon_exit(last_return_value);
@@ -164,7 +227,7 @@ void evaluate_cmd(char * ligne, int nbr_mots, char* previous_path, char* prompt_
                             free(*(argv+i));
                         }
                         free(argv);
-                        free(copy_line);
+                        free(copy_cmd);
                         exit(last_return_value);
                     }
                 default ://le code du père
@@ -185,7 +248,7 @@ void evaluate_cmd(char * ligne, int nbr_mots, char* previous_path, char* prompt_
             mot = strtok_r(NULL," \t", &rest);
         }
     }
-    free(copy_line);
+    free(copy_cmd);
 }
 
 char* prompt(){
@@ -226,10 +289,7 @@ int main(){
             mon_exit(last_return_value);
         }
         // on récupère la ligne tapée par l'utilisateur et on l'évalue
-        int nbr_mots = nombreMots(ligne);
-        if(nbr_mots>0){
-            evaluate_cmd(ligne, nbr_mots, previous_path, prompt_buffer);
-        }
+        evaluate_ligne(ligne, previous_path, prompt_buffer);
         // on libère la mémoire allouée
         free(ligne);
         free(prompt_buffer);

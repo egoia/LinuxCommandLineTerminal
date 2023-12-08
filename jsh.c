@@ -71,6 +71,10 @@ bool is_redirect(char* r){
 }
 
 int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer){
+    
+    //on vérifie la présence ou l'absence de '&'
+    bool arrierePlan = strstr(ligne,"&");
+
     char* copy_line = malloc(sizeof(char)*(strlen(ligne)+1));
     strcpy(copy_line,ligne);
     char* rest;
@@ -86,12 +90,12 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer){
         }
 
         int original_stdout = dup(1);
-        int original_stdin = dup(0);
-        int original_stderr = dup(2);
-
         while(mot!=NULL){
             char* type = strdup(mot);
             mot = strtok_r(NULL,"\t ", &rest);
+            if(mot==NULL){
+                return 1;
+            }
             char* fic = strdup(mot);
             if(redirect(fic, type)==1){
                 free(copy_line);
@@ -102,22 +106,17 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer){
             }
             free(fic);
             free(type);
+            mot = strtok_r(NULL, "\t ", &rest);
         }
 
         int nbr_mots = nombreMots(cmd);
         if(nbr_mots>0){
             evaluate_cmd(cmd, nbr_mots, previous_path, prompt_buffer);
-            dup2(original_stdin, 0);
-            dup2(original_stdout, 1);
-            dup2(original_stderr, 2);
             free(copy_line);
             free(cmd);
             return 0;
         }
 
-        dup2(original_stdin, 0);
-        dup2(original_stdout, 1);
-        dup2(original_stderr, 2);
         free(copy_line);
         free(cmd);
         return 1;
@@ -132,6 +131,7 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
     char* rest;
     //on découpe la ligne en mots
     char* mot = strtok_r(copy_cmd,"\t ", &rest);
+
     //on cherche quelle commande est appelée
     if(mot!=NULL){
         if(strcmp(mot,"cd")==0){//commande cd
@@ -288,8 +288,18 @@ int main(){
         if(!ligne){
             mon_exit(last_return_value);
         }
+
+        int original_stdout = dup(1);
+        int original_stdin = dup(0);
+        int original_stderr = dup(2);
+
         // on récupère la ligne tapée par l'utilisateur et on l'évalue
         evaluate_ligne(ligne, previous_path, prompt_buffer);
+
+        dup2(original_stdin, 0);
+        dup2(original_stdout, 1);
+        dup2(original_stderr, 2);
+
         // on libère la mémoire allouée
         free(ligne);
         free(prompt_buffer);

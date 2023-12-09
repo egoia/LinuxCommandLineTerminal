@@ -71,10 +71,6 @@ bool is_redirect(char* r){
 }
 
 int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer){
-    
-    //on vérifie la présence ou l'absence de '&'
-    bool arrierePlan = strstr(ligne,"&");
-
     char* copy_line = malloc(sizeof(char)*(strlen(ligne)+1));
     strcpy(copy_line,ligne);
     char* rest;
@@ -89,7 +85,6 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer){
             mot = strtok_r(NULL,"\t ", &rest);
         }
 
-        int original_stdout = dup(1);
         while(mot!=NULL){
             char* type = strdup(mot);
             mot = strtok_r(NULL,"\t ", &rest);
@@ -111,7 +106,44 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer){
 
         int nbr_mots = nombreMots(cmd);
         if(nbr_mots>0){
+
+            //on vérifie la présence ou l'absence de '&'
+            bool arriere_plan = false;
+            size_t longueur = strlen(cmd);
+            if (longueur > 0 && cmd[longueur - 1] == '&') {
+                arriere_plan = true;
+                cmd[longueur-1] = '\0';
+                nbr_mots--;
+            }
+
+            if(arriere_plan){
+                int status;
+
+                switch(fork()){
+                    case -1 :
+                        perror("fork dans copy_line");
+                        free(copy_line);
+                        free(cmd);
+                        return 1;
+                    case 0 :
+                        evaluate_cmd(cmd, nbr_mots, previous_path, prompt_buffer);
+                        free(copy_line);
+                        free(prompt_buffer);
+                        free(ligne);
+                        free(cmd);
+                        exit(0);
+                    default :
+                        free(copy_line);
+                        free(cmd);
+                        return 0;
+                }
+                if (WIFEXITED(status)) {
+                    last_return_value = WEXITSTATUS(status);
+                }
+            }
+
             evaluate_cmd(cmd, nbr_mots, previous_path, prompt_buffer);
+
             free(copy_line);
             free(cmd);
             return 0;
@@ -202,12 +234,11 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                 *(argv+i) = strdup(arg);
             }
             *(argv+nbr_mots)=NULL;
-
             pid_t fils;
             //on crée le processus fils qui executera la commande
             switch(fils=fork()){
                 case -1 : //le fork n'a pas marché
-                    perror("fork\n");
+                    perror("fork");
                     last_return_value=1;
                     break;
                 case 0 ://le code du fils
@@ -232,7 +263,7 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                     }
                 default ://le code du père
                     int status;
-                    wait(&status);
+                    waitpid(fils, &status,0);
                     if(WIFEXITED(status)){//on récupère la valeur de retour du processus fils
                         last_return_value = WEXITSTATUS(status);
                     }
@@ -259,9 +290,9 @@ char* prompt(){
     char* cheminTronque = chemin_tronque(chemin);
     // on met le chemin (tronqué) dans le prompt 
     // (ainsi que le nb de jobs et les couleurs)
-    int taille = strlen(cheminTronque) + nb_chiffres(nb_jobs) + 19 + 4;
+    int taille = strlen(cheminTronque) + nb_chiffres(nb_jobs) + 19 + 4 +6;
     snprintf(prompt_buffer, taille,
-            "%s[%d]%s%s%s$ ", 
+            "\001%s\002[%d]\001%s\002%s\001%s\002$ ", 
             PURPLE_TEXT, nb_jobs, CYAN_TEXT, 
             cheminTronque, RESET_COLOR);
     free(chemin);
@@ -279,7 +310,6 @@ int main(){
     // on ouvre notre terminal
     while(1){
         char* prompt_buffer = prompt();
-
         // on laisse la main à l'utilisateur
         char* ligne = readline(prompt_buffer);
         add_history(ligne); // pour utiliser les flèches

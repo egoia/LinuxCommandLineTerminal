@@ -1,7 +1,6 @@
 #include "jsh.h"
 #include "commandes.h"
 #include "redirections.h"
-
 #define RED_TEXT "\033[1;31m"
 #define GREEN_TEXT "\033[1;32m"
 #define BLUE_TEXT "\033[34m"
@@ -69,8 +68,25 @@ bool is_redirect(char* r){
     return (strstr(" < > >| >> 2> 2>| 2>> ",r)!=NULL
             && (strcmp(r,"2")!=0) && (strcmp(r,"|")!=0));
 }
-
-int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer){
+int procesusDone(struct Job* jobs,unsigned jobsSize){
+    //Vérifier les jobs en arrière-plan
+        for (int i = 0; i < jobsSize; ++i) {
+            if (jobs[i].status == 1) { // Job en cours d'exécution
+                int status;
+                pid_t wpid = waitpid(jobs[i].pid, &status, WNOHANG);
+                if (wpid == -1) {
+                    perror("waitpid");
+                } else if (wpid != 0) { // Le processus fils s'est terminé
+                    if (WIFEXITED(status)) {
+                        last_return_value = WEXITSTATUS(status);
+                        majStatusJobs(jobs[i].pid, jobs, 0, jobsSize); // Mettre à jour le statut du job
+                    }
+                }
+            }
+        }
+        return 0;
+}
+int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct Job* jobs,unsigned int* jobsSize){
     char* copy_line = malloc(sizeof(char)*(strlen(ligne)+1));
     strcpy(copy_line,ligne);
     char* rest;
@@ -118,31 +134,40 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer){
 
             if(arriere_plan){
                 int status;
-
-                switch(fork()){
+                pid_t pid=fork();
+                switch(pid){
                     case -1 :
                         perror("fork dans copy_line");
                         free(copy_line);
                         free(cmd);
                         return 1;
                     case 0 :
-                        evaluate_cmd(cmd, nbr_mots, previous_path, prompt_buffer);
+                        evaluate_cmd(cmd, nbr_mots, previous_path, prompt_buffer,jobs,*jobsSize);
                         free(copy_line);
                         free(prompt_buffer);
                         free(ligne);
                         free(cmd);
                         exit(0);
                     default :
+                        struct Job newJob=createJob(pid,cmd,1);
+                        jobs[(*jobsSize)]=newJob;
+                        ++(*jobsSize);
+                        ++nb_jobs;
+                        printf("[%d] %d\n",jobs[*(jobsSize)-1].jobsId,newJob.pid);
                         free(copy_line);
                         free(cmd);
                         return 0;
                 }
                 if (WIFEXITED(status)) {
                     last_return_value = WEXITSTATUS(status);
+                
+
                 }
+          
+
             }
 
-            evaluate_cmd(cmd, nbr_mots, previous_path, prompt_buffer);
+            evaluate_cmd(cmd, nbr_mots, previous_path, prompt_buffer,jobs,*jobsSize);
 
             free(copy_line);
             free(cmd);
@@ -157,7 +182,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer){
     return 1;
 }
 
-void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_buffer){
+void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_buffer,struct Job* jobs,unsigned int nbJobs){
     char* copy_cmd = malloc(sizeof(char)*(strlen(cmd)+1));
     strcpy(copy_cmd,cmd);
     char* rest;
@@ -222,6 +247,11 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
         else if(strcmp(mot,"?")==0){
             //on affiche la dernière valeur de retour, mise à jour à chaque commande
             fprintf(stdout, "%d\n", last_return_value); 
+            last_return_value = 0;
+        }
+        else if(strcmp(mot,"jobs")==0){
+            procesusDone(jobs,nbJobs);
+            printJob(jobs,nbJobs,&nb_jobs);
             last_return_value = 0;
         }
 
@@ -304,11 +334,17 @@ int main(){
     // pour le readline
     rl_outstream = stderr;
     write(1,"~ Mon terminal ~\n",17);
+    //on créé la list de jobs 
+    struct Job * jobsList=calloc(MAX_JOBS,sizeof(struct  Job));
+    unsigned int jobsListSize;//le nombre de jobs dans la list (done/en cours)
     // On initialise previous_path pour cd -
     char* previous_path = malloc(PATH_MAX);
     getcwd(previous_path, PATH_MAX);
     // on ouvre notre terminal
     while(1){
+        procesusDone(jobsList,jobsListSize);
+        //on affiche les jobs done avant d'afficher le prompts on met egalement à jour le nombre de jobs en cours
+        printJobsDone(jobsList,jobsListSize,&nb_jobs);
         char* prompt_buffer = prompt();
         // on laisse la main à l'utilisateur
         char* ligne = readline(prompt_buffer);
@@ -324,7 +360,7 @@ int main(){
         int original_stderr = dup(2);
 
         // on récupère la ligne tapée par l'utilisateur et on l'évalue
-        evaluate_ligne(ligne, previous_path, prompt_buffer);
+        evaluate_ligne(ligne, previous_path, prompt_buffer,jobsList,&jobsListSize);
 
         dup2(original_stdin, 0);
         dup2(original_stdout, 1);

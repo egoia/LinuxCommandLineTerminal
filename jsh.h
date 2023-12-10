@@ -13,11 +13,11 @@
 #include <sys/wait.h>
 #include <readline/readline.h>
 #include <readline/history.h>
-
+#include "jobs.h"
 int nb_chiffres(int n);
 char* chemin_tronque(char* path);
 int nombreMots(char* s);
 bool is_redirect(char* r);
-int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer);
-void evaluate_cmd(char * ligne, int nbr_mots, char* previous_path, char* prompt_buffer);
+int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct Job* jobs,unsigned* jobsSize);
+void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_buffer,struct Job* jobs,unsigned nbJobs);
 char* prompt();

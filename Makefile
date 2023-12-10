@@ -1,8 +1,8 @@
 CC = gcc
 CFLAGS = -Wall
-DEPS = commandes.h jsh.h redirections.h
+DEPS = commandes.h jsh.h redirections.h jobs.h
 EXEC = jsh
-OBJS = jsh.c commandes.c redirections.c
+OBJS = jsh.c commandes.c redirections.c jobs.c
 
 all : $(EXEC)
 

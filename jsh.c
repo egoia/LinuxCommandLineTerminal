@@ -90,9 +90,18 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
     char* copy_line = malloc(sizeof(char)*(strlen(ligne)+1));
     strcpy(copy_line,ligne);
     char* rest;
+
+    bool arriere_plan = false;
+    int longueur_ligne = strlen(copy_line);
+    if (longueur_ligne > 0 && copy_line[longueur_ligne - 1] == '&') {
+        arriere_plan = true;
+        copy_line[longueur_ligne-1] = '\0';
+    }
+
     char* mot = strtok_r(copy_line,"\t ", &rest);
+
     if(mot!=NULL){
-        char* cmd = malloc(sizeof(char)*(strlen(ligne)+1));
+        char* cmd = malloc(sizeof(char)*(strlen(copy_line)+1));
         strcpy(cmd,mot);
         mot = strtok_r(NULL,"\t ", &rest);
         while(mot!=NULL && !is_redirect(mot)){
@@ -122,16 +131,6 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
 
         int nbr_mots = nombreMots(cmd);
         if(nbr_mots>0){
-
-            //on vérifie la présence ou l'absence de '&'
-            bool arriere_plan = false;
-            size_t longueur = strlen(cmd);
-            if (longueur > 0 && cmd[longueur - 1] == '&') {
-                arriere_plan = true;
-                cmd[longueur-1] = '\0';
-                nbr_mots--;
-            }
-
             if(arriere_plan){
                 int status;
                 pid_t pid=fork();
@@ -153,18 +152,17 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                         jobs[(*jobsSize)]=newJob;
                         ++(*jobsSize);
                         ++nb_jobs;
-                        printf("[%d] %d\n",jobs[*(jobsSize)-1].jobsId,newJob.pid);
+                        int taille = snprintf(NULL, 0, "[%d] %d\n",jobs[*(jobsSize)-1].jobsId,newJob.pid);
+                        char* tmp = malloc(sizeof(char)*(taille+1));
+                        sprintf(tmp, "[%d] %d\n",jobs[*(jobsSize)-1].jobsId,newJob.pid);
+                        write(2, tmp, taille);
                         free(copy_line);
                         free(cmd);
                         return 0;
                 }
                 if (WIFEXITED(status)) {
                     last_return_value = WEXITSTATUS(status);
-                
-
                 }
-          
-
             }
 
             evaluate_cmd(cmd, nbr_mots, previous_path, prompt_buffer,jobs,*jobsSize);
@@ -188,6 +186,8 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
     char* rest;
     //on découpe la ligne en mots
     char* mot = strtok_r(copy_cmd,"\t ", &rest);
+
+    int original_stdout = dup(1);
 
     //on cherche quelle commande est appelée
     if(mot!=NULL){
@@ -251,8 +251,28 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
         }
         else if(strcmp(mot,"jobs")==0){
             procesusDone(jobs,nbJobs);
-            printJob(jobs,nbJobs,&nb_jobs);
+            printJob(jobs,nbJobs,&nb_jobs,original_stdout);
             last_return_value = 0;
+        }
+
+        else if(strcmp(mot,"kill")==0){
+            if(nbr_mots==3){
+                mot = strtok_r(NULL,"\t ", &rest);
+                if(mot[0]!='-'){
+                    fprintf(stdout, "kill : usage : kill -[signal] [pid]\n");
+                    last_return_value = 1;
+                }
+                else{
+                    int sig = -(atoi(mot));
+                    mot = strtok_r(NULL,"\t ", &rest);
+                    int pid = atoi(mot);
+                    last_return_value = mon_kill(sig, pid, jobs, nbJobs);
+                }
+            }
+            else{
+                fprintf(stdout, "kill : usage : kill -[signal] [pid]\n");
+                last_return_value = 1;
+            }
         }
 
         else{//commande externe
@@ -344,7 +364,7 @@ int main(){
     while(1){
         procesusDone(jobsList,jobsListSize);
         //on affiche les jobs done avant d'afficher le prompts on met egalement à jour le nombre de jobs en cours
-        printJobsDone(jobsList,jobsListSize,&nb_jobs);
+        printJobsDone(jobsList,jobsListSize,&nb_jobs,1);
         char* prompt_buffer = prompt();
         // on laisse la main à l'utilisateur
         char* ligne = readline(prompt_buffer);

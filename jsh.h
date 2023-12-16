@@ -14,6 +14,7 @@
 #include <readline/readline.h>
 #include <readline/history.h>
 #include "jobs.h"
+
 int nb_chiffres(int n);
 char* chemin_tronque(char* path);
 int nombreMots(char* s);

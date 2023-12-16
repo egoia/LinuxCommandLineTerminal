@@ -55,6 +55,63 @@ int pwd(){
 
 }
 
+int kill_pid(int sig, pid_t pid){
+    if(sig==0){
+        sig = SIGTERM;
+    }
+    if(kill(pid, sig)==-1){
+        switch(errno){
+            case EINVAL :
+                perror("ERREUR kill : Le signal donné n'existe pas");
+                return 1;
+            case EPERM : 
+                perror("ERREUR kill : Opération non permise");
+                return 1;
+            case ESRCH :
+                perror("Erreur kill : Le pid donné n'existe pas");
+                return 1;
+            default : 
+                perror("kill : Une erreur s'est produite");
+                return 1;
+        }
+    }
+    return 0;
+}
+
+int mon_kill(int sig, int pid, struct Job* jobs, int nb_jobs){
+    for(size_t i = 0; i<nb_jobs; ++i){
+        if(jobs[i].pid==pid){
+            int statut;
+            switch(sig){
+                case SIGKILL :
+                    statut = -2;
+                    break;
+                case SIGTERM : 
+                    statut = 4;
+                    break;
+                case SIGSTOP :
+                case SIGTSTP :
+                    statut = 2;
+                    break;
+                case SIGCONT :
+                    if(jobs[i].status==2) statut = 1;
+                    else statut = jobs[i].status;
+                    break;
+                case SIGINT :
+                case SIGQUIT :
+                    statut = 3;
+                    break;
+                default : 
+                    statut = jobs[i].status;
+                    break;
+            }
+            majStatusJobs(jobs[i].pid,jobs,statut,nb_jobs);
+            return kill_pid(sig, jobs[i].pid);
+        }
+    }
+    return 1;
+}
+
 // quitter le programme
 int mon_exit(int val){
     write(1,"fermeture...\n", 13);

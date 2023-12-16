@@ -36,7 +36,7 @@ int redirect(char* fic, char* type){
             close(fd);
         }
         else if(!strcmp(type,">")){
-            int fd = open(fic, O_WRONLY|O_CREAT|O_EXCL, 0600);
+            int fd = open(fic, O_WRONLY|O_CREAT|O_EXCL, 0644);
             if(fd==-1){
                 print_errors();
                 return 1;
@@ -49,7 +49,7 @@ int redirect(char* fic, char* type){
             close(fd);
         }
         else if(!strcmp(type,">|")){
-            int fd = open(fic, O_WRONLY|O_TRUNC|O_CREAT, 0600);
+            int fd = open(fic, O_WRONLY|O_TRUNC|O_CREAT, 0644);
             if(fd==-1){
                 print_errors();
                 return 1;
@@ -62,7 +62,7 @@ int redirect(char* fic, char* type){
             close(fd);
         }
         else if(!strcmp(type,">>")){
-            int fd = open(fic, O_WRONLY|O_APPEND|O_CREAT, 0600);
+            int fd = open(fic, O_WRONLY|O_APPEND|O_CREAT, 0644);
             if(fd==-1){
                 print_errors();
                 return 1;
@@ -75,7 +75,7 @@ int redirect(char* fic, char* type){
             close(fd);
         }
         else if(!strcmp(type,"2>")){
-            int fd = open(fic, O_WRONLY|O_CREAT|O_EXCL, 0600);
+            int fd = open(fic, O_WRONLY|O_CREAT|O_EXCL, 0644);
             if(fd==-1){
                 print_errors();
                 return 1;
@@ -88,7 +88,7 @@ int redirect(char* fic, char* type){
             close(fd);
         }
         else if(!strcmp(type,"2>|")){
-            int fd = open(fic, O_WRONLY|O_TRUNC|O_CREAT, 0600);
+            int fd = open(fic, O_WRONLY|O_TRUNC|O_CREAT, 0644);
             if(fd==-1){
                 print_errors();
                 return 1;
@@ -101,7 +101,7 @@ int redirect(char* fic, char* type){
             close(fd);
         }
         else if(!strcmp(type,"2>>")){
-            int fd = open(fic, O_WRONLY|O_APPEND|O_CREAT, 0600);
+            int fd = open(fic, O_WRONLY|O_APPEND|O_CREAT, 0644);
             if(fd==-1){
                 print_errors();
                 return 1;

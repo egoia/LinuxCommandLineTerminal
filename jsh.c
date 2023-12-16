@@ -117,7 +117,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                 return 1;
             }
             char* fic = strdup(mot);
-            if(redirect(fic, type)==1){
+            if((last_return_value=redirect(fic, type))==1){
                 free(copy_line);
                 free(cmd);
                 free(fic);
@@ -355,7 +355,7 @@ int main(){
     rl_outstream = stderr;
     write(1,"~ Mon terminal ~\n",17);
     //on créé la list de jobs 
-    struct Job * jobsList=calloc(MAX_JOBS,sizeof(struct  Job));
+    struct Job * jobsList=calloc(MAX_JOBS,sizeof(struct Job));
     unsigned int jobsListSize;//le nombre de jobs dans la list (done/en cours)
     // On initialise previous_path pour cd -
     char* previous_path = malloc(PATH_MAX);

@@ -101,7 +101,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
     char* mot = strtok_r(copy_line,"\t ", &rest);
 
     if(mot!=NULL){
-        char* cmd = malloc(sizeof(char)*(strlen(copy_line)+1));
+        char* cmd = malloc(sizeof(char)*(strlen(ligne)+1));
         strcpy(cmd,mot);
         mot = strtok_r(NULL,"\t ", &rest);
         while(mot!=NULL && !is_redirect(mot)){
@@ -152,10 +152,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                         jobs[(*jobsSize)]=newJob;
                         ++(*jobsSize);
                         ++nb_jobs;
-                        int taille = snprintf(NULL, 0, "[%d] %d\n",jobs[*(jobsSize)-1].jobsId,newJob.pid);
-                        char* tmp = malloc(sizeof(char)*(taille+1));
-                        sprintf(tmp, "[%d] %d\n",jobs[*(jobsSize)-1].jobsId,newJob.pid);
-                        write(2, tmp, taille);
+                        fprintf(stderr, "[%d] %d Running    %s\n",jobs[*(jobsSize)-1].jobsId,newJob.pid,jobs[*(jobsSize)-1].commande);
                         free(copy_line);
                         free(cmd);
                         return 0;
@@ -187,8 +184,6 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
     //on découpe la ligne en mots
     char* mot = strtok_r(copy_cmd,"\t ", &rest);
 
-    int original_stdout = dup(1);
-
     //on cherche quelle commande est appelée
     if(mot!=NULL){
         if(strcmp(mot,"cd")==0){//commande cd
@@ -219,7 +214,7 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
             }
             else{//erreur de cd
                 last_return_value=1;
-                write(1,"Il y a trop d'arguments pour la commande cd.\n",45);
+                write(2,"Il y a trop d'arguments pour la commande cd.\n",45);
             }
 
         }
@@ -251,27 +246,64 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
         }
         else if(strcmp(mot,"jobs")==0){
             procesusDone(jobs,nbJobs);
-            printJob(jobs,nbJobs,&nb_jobs,original_stdout);
+            printJob(jobs,nbJobs,&nb_jobs);
             last_return_value = 0;
         }
 
         else if(strcmp(mot,"kill")==0){
-            if(nbr_mots==3){
-                mot = strtok_r(NULL,"\t ", &rest);
-                if(mot[0]!='-'){
-                    fprintf(stdout, "kill : usage : kill -[signal] [pid]\n");
-                    last_return_value = 1;
+            int sig = 0;
+            int pid = -1;
+            if(nbr_mots==1){
+                fprintf(stderr, "kill : usage : kill [-signal] [pid]\n");
+                last_return_value = 1;
+            }
+            else if (nbr_mots==2){
+                mot = strtok_r(NULL, "\t ", &rest);
+                if(mot[0]=='%'){
+                    int num_job = atoi(mot+1);
+                    for(int i=0;i<nb_jobs;++i){
+                        if(jobs[i].jobsId==num_job){
+                            pid = jobs[i].pid;
+                            last_return_value = mon_kill(sig, pid, jobs, nbJobs);
+                        }
+                    }
                 }
-                else{
-                    int sig = -(atoi(mot));
-                    mot = strtok_r(NULL,"\t ", &rest);
-                    int pid = atoi(mot);
+                else if(isdigit(mot[0])){
+                    pid = atoi(mot);
                     last_return_value = mon_kill(sig, pid, jobs, nbJobs);
                 }
+                else{
+                    fprintf(stderr, "kill : usage : kill [-signal] [pid]\n");
+                    last_return_value = 1;
+                }
             }
-            else{
-                fprintf(stdout, "kill : usage : kill -[signal] [pid]\n");
-                last_return_value = 1;
+            else if(nbr_mots==3){
+                mot = strtok_r(NULL, "\t ", &rest);
+                if(mot[0]!='-'){
+                    fprintf(stderr, "kill : usage : kill [-signal] [pid]\n");
+                    last_return_value = 1; 
+                }
+                else{
+                    sig = -(atoi(mot));
+                    mot = strtok_r(NULL, "\t ", &rest);
+                    if(mot[0]=='%'){
+                        int num_job = atoi(mot+1);
+                        for(int i=0;i<nb_jobs;++i){
+                            if(jobs[i].jobsId==num_job){
+                                pid = jobs[i].pid;
+                                last_return_value = mon_kill(sig, pid, jobs, nbJobs);
+                            }
+                        }
+                    }
+                    else if(isdigit(mot[0])){
+                        pid = atoi(mot);
+                        last_return_value = mon_kill(sig, pid, jobs, nbJobs);
+                    }
+                    else{
+                        fprintf(stderr, "kill : usage : kill [-signal] [pid]\n");
+                        last_return_value = 1;
+                    }
+                }
             }
         }
 
@@ -356,7 +388,7 @@ int main(){
     write(1,"~ Mon terminal ~\n",17);
     //on créé la list de jobs 
     struct Job * jobsList=calloc(MAX_JOBS,sizeof(struct Job));
-    unsigned int jobsListSize;//le nombre de jobs dans la list (done/en cours)
+    unsigned int jobsListSize = 0;//le nombre de jobs dans la list (done/en cours)
     // On initialise previous_path pour cd -
     char* previous_path = malloc(PATH_MAX);
     getcwd(previous_path, PATH_MAX);
@@ -364,7 +396,7 @@ int main(){
     while(1){
         procesusDone(jobsList,jobsListSize);
         //on affiche les jobs done avant d'afficher le prompts on met egalement à jour le nombre de jobs en cours
-        printJobsDone(jobsList,jobsListSize,&nb_jobs,1);
+        printJobsDone(jobsList,jobsListSize,&nb_jobs);
         char* prompt_buffer = prompt();
         // on laisse la main à l'utilisateur
         char* ligne = readline(prompt_buffer);

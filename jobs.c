@@ -28,89 +28,75 @@ void majStatusJobs(pid_t pid,struct Job* jobs,int status,int size){
     
 }
 //affiche les jobs terminé
-int printJobsDone(struct Job * jobs,unsigned size,int* nbJobs,int original_stdout){
+int printJobsDone(struct Job * jobs,unsigned size,int* nbJobs){
     for(int i = 0 ;i < size;++i){ 
-        int taille = snprintf(NULL, 0, "[%d] %d Done       %s\n",jobs[i].jobsId, jobs[i].pid, jobs[i].commande);
-        char* tmp = malloc(sizeof(char)*(taille+1));
+        char* mot = malloc(sizeof(char)*12);
+        bool b = true;
         switch (jobs[i].status)
         {
         case -2:
-            sprintf(tmp, "[%d] %d Killed     %s\n", jobs[i].jobsId, jobs[i].pid, jobs[i].commande);
-            --(*nbJobs);  
-            jobs[i].status=-1;
-            if(jobs[i].jobsId==lastJobsId)--lastJobsId;
-            write(original_stdout, tmp, taille);
+            strcpy(mot,"Killed    ");
             break;
         case 3 :
-            sprintf(tmp, "[%d] %d Interrupt  %s\n", jobs[i].jobsId, jobs[i].pid, jobs[i].commande);
-            --(*nbJobs);  
-            jobs[i].status=-1;
-            if(jobs[i].jobsId==lastJobsId)--lastJobsId;
-            write(original_stdout, tmp, taille);
+            strcpy(mot,"Interrupt ");
             break;
         case 4 :
-            sprintf(tmp, "[%d] %d Terminated %s\n", jobs[i].jobsId, jobs[i].pid, jobs[i].commande);
-            --(*nbJobs);  
-            jobs[i].status=-1;
-            if(jobs[i].jobsId==lastJobsId)--lastJobsId;
-            write(original_stdout, tmp, taille);
+            strcpy(mot,"Terminated");
             break;
         case 0 :
-            sprintf(tmp, "[%d] %d Done       %s\n", jobs[i].jobsId, jobs[i].pid, jobs[i].commande);
+            strcpy(mot,"Done      ");
+            break;
+        default : 
+            b = false;
+            break;
+        }
+        if(b){
             --(*nbJobs);  
             jobs[i].status=-1;
             if(jobs[i].jobsId==lastJobsId)--lastJobsId;
-            write(original_stdout, tmp, taille);
-            break;
-        default : 
-            break;
+            fprintf(stderr, "[%d] %d %s %s\n", jobs[i].jobsId, jobs[i].pid, mot, jobs[i].commande);
         }
-        free(tmp);
+        free(mot);
     }
     return 1;
 }
 
-int printJob(struct Job * jobs ,int jobsSize,int* nbJobs, int original_stdout){ 
+int printJob(struct Job * jobs ,int jobsSize,int* nbJobs){ 
     for(int i=0;i<jobsSize;++i){
-        int taille = snprintf(NULL, 0, "[%d] %d Done       %s\n",jobs[i].jobsId, jobs[i].pid, jobs[i].commande);
-        char* tmp = malloc(sizeof(char)*(taille+1));;
+        char* mot = malloc(sizeof(char)*11);
         switch (jobs[i].status)
         {
             case -1:         
                 break;
             case 0:
-                sprintf(tmp, "[%d] %d Done       %s\n", jobs[i].jobsId, jobs[i].pid, jobs[i].commande);       
+                strcpy(mot,"Done      ");     
                 jobs[i].status=-1;
                 break;
             case 1:      
-                sprintf(tmp, "[%d] %d Running    %s\n", jobs[i].jobsId, jobs[i].pid, jobs[i].commande);
+                strcpy(mot,"Running   ");
                 break;
             case 2:
-                sprintf(tmp, "[%d] %d Stopped    %s\n", jobs[i].jobsId, jobs[i].pid, jobs[i].commande); 
+                strcpy(mot,"Stopped   ");
                break;
             case -2 :
-                sprintf(tmp, "[%d] %d Killed     %s\n", jobs[i].jobsId, jobs[i].pid, jobs[i].commande); 
-
+                strcpy(mot,"Killed    ");
                 break;
             case 3 : 
-                sprintf(tmp, "[%d] %d Interrupt  %s\n", jobs[i].jobsId, jobs[i].pid, jobs[i].commande); 
+                strcpy(mot,"Interrupt ");
                 break;
             case 4 : 
-                sprintf(tmp, "[%d] %d Terminated %s\n", jobs[i].jobsId, jobs[i].pid, jobs[i].commande); 
+                strcpy(mot,"Terminated");
                 break;
             default:
                 return 1 ;
             }
-        write(original_stdout, tmp, taille);
-        free(tmp);
-
-        
+        fprintf(stderr, "[%d] %d %s %s\n", jobs[i].jobsId, jobs[i].pid, mot, jobs[i].commande);    
+        free(mot);
     }      
     //si tout les jobs sont finis alors on free les commandes de tout les du tableau puis on reinitialise les pointeur 
     if(jobsEnd(jobs,jobsSize)){      
         lastJobsId=0;
         *nbJobs=0;
     }
-
     return 0;
 }

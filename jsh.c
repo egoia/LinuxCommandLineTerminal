@@ -11,6 +11,9 @@
 int nb_jobs = 0;
 int last_return_value=0; // la dernière valeur retournée
 
+struct Job* jobsList;
+unsigned int jobsListSize = 0;
+
 // pour la taille du prompt 
 // en fonction du nbr de jobs
 int nb_chiffres(int n){
@@ -68,23 +71,36 @@ bool is_redirect(char* r){
     return (strstr(" < > >| >> 2> 2>| 2>> ",r)!=NULL
             && (strcmp(r,"2")!=0) && (strcmp(r,"|")!=0));
 }
-int procesusDone(struct Job* jobs,unsigned jobsSize){
-    //Vérifier les jobs en arrière-plan
-        for (int i = 0; i < jobsSize; ++i) {
-            if (jobs[i].status == 1) { // Job en cours d'exécution
-                int status;
-                pid_t wpid = waitpid(jobs[i].pid, &status, WNOHANG);
-                if (wpid == -1) {
-                    perror("waitpid");
-                } else if (wpid != 0) { // Le processus fils s'est terminé
-                    if (WIFEXITED(status)) {
-                        last_return_value = WEXITSTATUS(status);
-                        majStatusJobs(jobs[i].pid, jobs, 0, jobsSize); // Mettre à jour le statut du job
-                    }
+procesusDone(struct Job* jobs, unsigned jobsSize) {
+    for (int i = 0; i < jobsSize; ++i) {
+        if (jobs[i].status == 1) { // Job en cours d'exécution
+            int status;
+            pid_t wpid = waitpid(jobs[i].pid, &status, WNOHANG);
+            if (wpid == -1) {
+                perror("waitpid");
+            } else if (wpid != 0) { // Le processus fils a changé d'état
+                if (WIFEXITED(status)) {
+                    last_return_value = WEXITSTATUS(status);
+                } else if (WIFSIGNALED(status)) {
+                    last_return_value = WTERMSIG(status);
                 }
+                majStatusJobs(jobs[i].pid, jobs, 0, jobsSize); // Mettre à jour le statut du job
             }
         }
-        return 0;
+    }
+    return 0;
+
+ 
+
+}
+
+void sigchld_handler(int signum) {
+    int status;
+    pid_t pid;
+
+    while ((pid = waitpid(-1, &status, WNOHANG)) > 0) {
+         majStatusJobs(pid, jobsList, 0, jobsListSize); 
+    }
 }
 int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct Job* jobs,unsigned int* jobsSize){
     char* copy_line = malloc(sizeof(char)*(strlen(ligne)+1));
@@ -141,13 +157,15 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                         free(cmd);
                         return 1;
                     case 0 :
-                        evaluate_cmd(cmd, nbr_mots, previous_path, prompt_buffer,jobs,*jobsSize);
+                        setpgid(0,0);
+                        evaluate_cmd(cmd, nbr_mots, previous_path, prompt_buffer,jobs,*jobsSize,true,getpid());
                         free(copy_line);
                         free(prompt_buffer);
                         free(ligne);
                         free(cmd);
                         exit(0);
-                    default :
+                    default :   
+                    //setpgid(pid,pid);
                         struct Job newJob=createJob(pid,cmd,1);
                         jobs[(*jobsSize)]=newJob;
                         ++(*jobsSize);
@@ -162,7 +180,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                 }
             }
 
-            evaluate_cmd(cmd, nbr_mots, previous_path, prompt_buffer,jobs,*jobsSize);
+            evaluate_cmd(cmd, nbr_mots, previous_path, prompt_buffer,jobs,*jobsSize,false,0);
 
             free(copy_line);
             free(cmd);
@@ -177,7 +195,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
     return 1;
 }
 
-void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_buffer,struct Job* jobs,unsigned int nbJobs){
+void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_buffer,struct Job* jobs,unsigned int nbJobs,bool background,pid_t pid){
     char* copy_cmd = malloc(sizeof(char)*(strlen(cmd)+1));
     strcpy(copy_cmd,cmd);
     char* rest;
@@ -225,10 +243,13 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
 
         else if(strcmp(mot,"exit")==0){//commande exit
             if(nbr_mots==2){//cas exit val
-                last_return_value=0;
-                mot = strtok_r(NULL,"\t ", &rest);
-                int val =atoi(mot);
-                mon_exit(val);
+                if(jobsEnd(jobs,nbJobs)){
+                    last_return_value=0;
+                    mot = strtok_r(NULL,"\t ", &rest);
+                    int val =atoi(mot);
+                    mon_exit(val);
+                }
+                else last_return_value=1;
             }
             else {//cas exit
                 free(copy_cmd);
@@ -246,7 +267,7 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
         }
         else if(strcmp(mot,"jobs")==0){
             procesusDone(jobs,nbJobs);
-            printJob(jobs,nbJobs,&nb_jobs);
+            printJob(jobs,&nbJobs,&nb_jobs);
             last_return_value = 0;
         }
 
@@ -259,18 +280,23 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
             }
             else if (nbr_mots==2){
                 mot = strtok_r(NULL, "\t ", &rest);
+                
                 if(mot[0]=='%'){
+                   
                     int num_job = atoi(mot+1);
-                    for(int i=0;i<nb_jobs;++i){
+                   
+                    for(int i=0;i<nbJobs;++i){
+                      
                         if(jobs[i].jobsId==num_job){
                             pid = jobs[i].pid;
-                            last_return_value = mon_kill(sig, pid, jobs, nbJobs);
+                            last_return_value = mon_kill(sig, pid, jobs, nbJobs,&nb_jobs);
                         }
                     }
                 }
                 else if(isdigit(mot[0])){
+                    
                     pid = atoi(mot);
-                    last_return_value = mon_kill(sig, pid, jobs, nbJobs);
+                    last_return_value = mon_kill(sig, pid, jobs, nbJobs,&nb_jobs);
                 }
                 else{
                     fprintf(stderr, "kill : usage : kill [-signal] [pid]\n");
@@ -284,20 +310,22 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                     last_return_value = 1; 
                 }
                 else{
+                   
                     sig = -(atoi(mot));
                     mot = strtok_r(NULL, "\t ", &rest);
                     if(mot[0]=='%'){
+                       
                         int num_job = atoi(mot+1);
-                        for(int i=0;i<nb_jobs;++i){
+                        for(int i=0;i<nbJobs;++i){
                             if(jobs[i].jobsId==num_job){
                                 pid = jobs[i].pid;
-                                last_return_value = mon_kill(sig, pid, jobs, nbJobs);
+                                last_return_value = mon_kill(sig, pid, jobs, nbJobs,&nb_jobs);
                             }
                         }
                     }
                     else if(isdigit(mot[0])){
                         pid = atoi(mot);
-                        last_return_value = mon_kill(sig, pid, jobs, nbJobs);
+                        last_return_value = mon_kill(sig, pid, jobs, nbJobs,&nb_jobs);
                     }
                     else{
                         fprintf(stderr, "kill : usage : kill [-signal] [pid]\n");
@@ -316,6 +344,28 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                 *(argv+i) = strdup(arg);
             }
             *(argv+nbr_mots)=NULL;
+            if(background){
+                if(execvp(mot, argv)==-1){//si l'execution ne marche pas on écrit le message d'erreur qui convient
+                        last_return_value=1;
+                        if(errno == ENOENT){
+                            write(2, mot, strlen(mot));
+                            write(2, " : Commande inconnue.\n", 22);
+                        }
+                        else if(errno == EINVAL){
+                            perror("Arguments invalides\n");
+                        }
+                        else{
+                              perror("Erreur d'exécution de la commande externe\n");
+                        }
+                        for(int i = 0; i<nbr_mots;++i){
+                            free(*(argv+i));
+                        }
+                            free(argv);
+                            free(copy_cmd);
+                            exit(last_return_value);
+                        }
+            }
+            else{
             pid_t fils;
             //on crée le processus fils qui executera la commande
             switch(fils=fork()){
@@ -324,6 +374,7 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                     last_return_value=1;
                     break;
                 case 0 ://le code du fils
+                    
                     if(execvp(mot, argv)==-1){//si l'execution ne marche pas on écrit le message d'erreur qui convient
                         last_return_value=1;
                         if(errno == ENOENT){
@@ -334,23 +385,27 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                             perror("Arguments invalides\n");
                         }
                         else{
-                            perror("Erreur d'exécution de la commande externe\n");
+                              perror("Erreur d'exécution de la commande externe\n");
                         }
                         for(int i = 0; i<nbr_mots;++i){
                             free(*(argv+i));
                         }
-                        free(argv);
-                        free(copy_cmd);
-                        exit(last_return_value);
-                    }
+                            free(argv);
+                            free(copy_cmd);
+                            exit(last_return_value);
+                        }
+                        
                 default ://le code du père
                     int status;
                     waitpid(fils, &status,0);
                     if(WIFEXITED(status)){//on récupère la valeur de retour du processus fils
                         last_return_value = WEXITSTATUS(status);
+                       
                     }
                     break;
+                }
             }
+            
             //on libère la mémoire allouée pour le tableau
             for(int i = 0; i<nbr_mots;++i){
                 free(*(argv+i));
@@ -387,20 +442,32 @@ int main(){
     rl_outstream = stderr;
     write(1,"~ Mon terminal ~\n",17);
     //on créé la list de jobs 
-    struct Job * jobsList=calloc(MAX_JOBS,sizeof(struct Job));
-    unsigned int jobsListSize = 0;//le nombre de jobs dans la list (done/en cours)
+     jobsList=calloc(MAX_JOBS,sizeof(struct Job));
+    //    unsigned int jobsListSize = 0;//le nombre de jobs dans la list (done/en cours)
     // On initialise previous_path pour cd -
     char* previous_path = malloc(PATH_MAX);
     getcwd(previous_path, PATH_MAX);
-    // on ouvre notre terminal
+    struct sigaction sa;
+    sa.sa_handler = sigchld_handler;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = SA_RESTART | SA_NOCLDSTOP;
+    if (sigaction(SIGCHLD, &sa, NULL) == -1) {
+        perror("sigaction");
+        exit(EXIT_FAILURE);
+    }
+    // on ouvre notreterminal
     while(1){
-        procesusDone(jobsList,jobsListSize);
+   
+        procesusDone(jobsList,jobsListSize);   
         //on affiche les jobs done avant d'afficher le prompts on met egalement à jour le nombre de jobs en cours
-        printJobsDone(jobsList,jobsListSize,&nb_jobs);
+        printJobsDone(jobsList,&jobsListSize,&nb_jobs);
         char* prompt_buffer = prompt();
+        
+ 
         // on laisse la main à l'utilisateur
         char* ligne = readline(prompt_buffer);
         add_history(ligne); // pour utiliser les flèches
+          
 
         // CTRL+D
         if(!ligne){
@@ -410,10 +477,9 @@ int main(){
         int original_stdout = dup(1);
         int original_stdin = dup(0);
         int original_stderr = dup(2);
-
         // on récupère la ligne tapée par l'utilisateur et on l'évalue
         evaluate_ligne(ligne, previous_path, prompt_buffer,jobsList,&jobsListSize);
-
+       
         dup2(original_stdin, 0);
         dup2(original_stdout, 1);
         dup2(original_stderr, 2);

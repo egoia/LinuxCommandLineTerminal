@@ -7,6 +7,7 @@ struct Job createJob(pid_t pid,char* cmd,int status){
     strcpy(newJob.commande, cmd);
     newJob.status=status;
     newJob.jobsId=++lastJobsId;
+    newJob.gotSig=false;
     return newJob;
 
 }
@@ -21,15 +22,15 @@ int jobsEnd(const struct Job* jobs,int nbJobs){
 //pour mettre à jour le status d'un job;
 void majStatusJobs(pid_t pid,struct Job* jobs,int status,int size){
     for(int i =0;i<size;++i){
-        if(jobs[i].pid==pid){
+        if(jobs[i].pid==pid&&jobs[i].status!=-2&&jobs[i].status!=3&&jobs[i].status!=4){
             jobs[i].status=status;
         }
     }
     
 }
 //affiche les jobs terminé
-int printJobsDone(struct Job * jobs,unsigned size,int* nbJobs){
-    for(int i = 0 ;i < size;++i){ 
+int printJobsDone(struct Job * jobs,unsigned* size,int* nbJobs){
+    for(int i = 0 ;i < *size;++i){ 
         char* mot = malloc(sizeof(char)*12);
         bool b = true;
         switch (jobs[i].status)
@@ -43,6 +44,7 @@ int printJobsDone(struct Job * jobs,unsigned size,int* nbJobs){
         case 4 :
             strcpy(mot,"Terminated");
             break;
+        
         case 0 :
             strcpy(mot,"Done      ");
             break;
@@ -50,19 +52,29 @@ int printJobsDone(struct Job * jobs,unsigned size,int* nbJobs){
             b = false;
             break;
         }
-        if(b){
-            --(*nbJobs);  
-            jobs[i].status=-1;
-            if(jobs[i].jobsId==lastJobsId)--lastJobsId;
-            fprintf(stderr, "[%d] %d %s %s\n", jobs[i].jobsId, jobs[i].pid, mot, jobs[i].commande);
-        }
+        if(!jobs[i].gotSig){
+            if(b){
+                --(*nbJobs);  
+                jobs[i].status=-1;
+                if(jobs[i].jobsId==lastJobsId)--lastJobsId;
+                fprintf(stderr, "[%d] %d %s %s\n", jobs[i].jobsId, jobs[i].pid, mot, jobs[i].commande);
+            }
+       }
+        else {jobs[i].gotSig=false;}
         free(mot);
     }
+
+     if(jobsEnd(jobs,*size)){     
+        lastJobsId=0;
+        *size=0;
+        
+    }
+   
     return 1;
 }
 
-int printJob(struct Job * jobs ,int jobsSize,int* nbJobs){ 
-    for(int i=0;i<jobsSize;++i){
+int printJob(struct Job * jobs ,unsigned* jobsSize,int* nbJobs){ 
+    for(int i=0;i<*jobsSize;++i){
         char* mot = malloc(sizeof(char)*11);
         switch (jobs[i].status)
         {
@@ -80,23 +92,25 @@ int printJob(struct Job * jobs ,int jobsSize,int* nbJobs){
                break;
             case -2 :
                 strcpy(mot,"Killed    ");
+                jobs[i].status=-1;
                 break;
             case 3 : 
                 strcpy(mot,"Interrupt ");
                 break;
             case 4 : 
                 strcpy(mot,"Terminated");
+                jobs[i].status=-1;
                 break;
             default:
                 return 1 ;
             }
-        fprintf(stderr, "[%d] %d %s %s\n", jobs[i].jobsId, jobs[i].pid, mot, jobs[i].commande);    
+        if(jobs[i].status!=-1)fprintf(stderr, "[%d] %d %s %s\n", jobs[i].jobsId, jobs[i].pid, mot, jobs[i].commande);    
         free(mot);
     }      
     //si tout les jobs sont finis alors on free les commandes de tout les du tableau puis on reinitialise les pointeur 
-    if(jobsEnd(jobs,jobsSize)){      
+    if(jobsEnd(jobs,*jobsSize)){      
         lastJobsId=0;
-        *nbJobs=0;
+        *jobsSize=0;
     }
     return 0;
 }

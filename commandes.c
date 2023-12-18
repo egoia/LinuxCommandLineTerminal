@@ -56,6 +56,7 @@ int pwd(){
 }
 
 int kill_pid(int sig, pid_t pid){
+    
     if(sig==0){
         sig = SIGTERM;
     }
@@ -78,34 +79,42 @@ int kill_pid(int sig, pid_t pid){
     return 0;
 }
 
-int mon_kill(int sig, int pid, struct Job* jobs, int nb_jobs){
+int mon_kill(int sig, int pid, struct Job* jobs, int nb_jobs,int* jobsCur){
+      
     for(size_t i = 0; i<nb_jobs; ++i){
+       
         if(jobs[i].pid==pid){
             int statut;
             switch(sig){
+                case 0 : 
+                    statut = -2;                 
+                    break;
                 case SIGKILL :
-                    statut = -2;
+                    statut = -2;                    
                     break;
                 case SIGTERM : 
-                    statut = 4;
+                    statut = 4;                
                     break;
                 case SIGSTOP :
                 case SIGTSTP :
-                    statut = 2;
+                    statut = 2;                  
                     break;
                 case SIGCONT :
-                    if(jobs[i].status==2) statut = 1;
+                    if(jobs[i].status==2){ statut = 1; ++(*jobsCur);}
                     else statut = jobs[i].status;
                     break;
                 case SIGINT :
                 case SIGQUIT :
                     statut = 3;
                     break;
+                case SIGUSR1 :
+                    statut = 5;
                 default : 
                     statut = jobs[i].status;
                     break;
             }
             majStatusJobs(jobs[i].pid,jobs,statut,nb_jobs);
+            jobs[i].gotSig=true;
             return kill_pid(sig, jobs[i].pid);
         }
     }

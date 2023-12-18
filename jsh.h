@@ -21,5 +21,5 @@ char* chemin_tronque(char* path);
 int nombreMots(char* s);
 bool is_redirect(char* r);
 int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct Job* jobs,unsigned* jobsSize);
-void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_buffer,struct Job* jobs,unsigned nbJobs);
+void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_buffer,struct Job* jobs,unsigned nbJobs,bool backround,pid_t pid);
 char* prompt();

@@ -72,20 +72,23 @@ bool is_redirect(char* r){
             && (strcmp(r,"2")!=0) && (strcmp(r,"|")!=0));
 }
 
-void procesusDone(struct Job* jobs, unsigned jobsSize) {
+void procesusMaj(struct Job* jobs, unsigned jobsSize) {
     for (int i = 0; i < jobsSize; ++i) {
-        if (jobs[i].status == 1) { // Job en cours d'exécution
+        if (jobs[i].status == 1 ||jobs[i].status == 2) { // Job en cours d'exécution
             int status;
-            pid_t wpid = waitpid(jobs[i].pid, &status, WNOHANG);
+            pid_t wpid = waitpid(jobs[i].pid, &status, WNOHANG | WCONTINUED);
             if (wpid == -1) {
                 perror("waitpid");
-            } else if (wpid != 0) { // Le processus fils a changé d'état
+            } 
+            else if (wpid != 0) { // Le processus fils a changé d'état
                 if (WIFEXITED(status)) {
                     last_return_value = WEXITSTATUS(status);
-                } else if (WIFSIGNALED(status)) {
-                    last_return_value = WTERMSIG(status);
+                    majStatusJobs(jobs[i].pid, jobs, 0, jobsSize); // Mettre à jour le statut du job
                 }
-                majStatusJobs(jobs[i].pid, jobs, 0, jobsSize); // Mettre à jour le statut du job
+                else if (WIFCONTINUED(status)) {
+                    majStatusJobs(jobs[i].pid, jobs, 1, jobsSize); // Mettre à jour le statut du job
+                    printJob(&jobs[i], 2, &nb_jobs);
+                }
             }
         }
     }
@@ -95,7 +98,13 @@ void sigchld_handler(int signum) {
     int status;
     pid_t pid;
     while ((pid = waitpid(-1, &status, WNOHANG)) > 0) {
-         majStatusJobs(pid, jobsList, 0, jobsListSize); 
+        if (WIFEXITED(status)) {
+            last_return_value = WEXITSTATUS(status);
+            majStatusJobs(pid, jobsList, 0, jobsListSize); // Mettre à jour le statut du job
+        }
+        else{
+            majStatusJobs(pid,jobsList,-2,jobsListSize);
+        }
     }
 }
 
@@ -168,7 +177,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                         ++(*jobsSize);
                         ++nb_jobs;
                         //fprintf(stderr, "[%d] %d Running    %s\n",jobs[*(jobsSize)-1].jobsId,newJob.pid,jobs[*(jobsSize)-1].commande);
-                        printJob(newJob, 2);
+                        printJob(&newJob, 2, &nb_jobs);
                         free(copy_line);
                         free(cmd);
                         return 0;
@@ -264,7 +273,7 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
             last_return_value = 0;
         }
         else if(strcmp(mot,"jobs")==0){
-            procesusDone(jobs,nbJobs);
+            procesusMaj(jobs,nbJobs);
             printJobs(jobs,&nbJobs,&nb_jobs);
             last_return_value = 0;
         }
@@ -365,7 +374,7 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                     last_return_value=1;
                     break;
                 case 0 ://le code du fils
-                    
+                    setpgid(0,0);
                     if(execvp(mot, argv)==-1){//si l'execution ne marche pas on écrit le message d'erreur qui convient
                         last_return_value=1;
                         if(errno == ENOENT){
@@ -398,48 +407,9 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                         majStatusJobs(fils,jobsList,-1,jobsListSize);
                         --nb_jobs;
                     }
-
                     else if(WIFSTOPPED(status)){
-                        int sig = WSTOPSIG(status);
-                        printf("signal = %d\n",sig);
-                        majStatusJobs(fils,jobsList,maj_statut_sig(sig,newJob.status),jobsListSize);
-                        printJob(newJob, 2);
-                        printf("condition stop \n");
-                    }
-
-                    else if(WIFCONTINUED(status)){
-                        int sig = SIGCONT;
-                        printf("signal = %d\n",sig);
-                        majStatusJobs(fils,jobsList,maj_statut_sig(sig,newJob.status),jobsListSize);
-                        printJob(newJob, 2);
-                        printf("condition continue \n");
-                    }
-                    else if(WIFSIGNALED(status)){
-                        int sig = WTERMSIG(status);
-                        printf("signal = %d\n",sig);
-                        majStatusJobs(fils,jobsList,maj_statut_sig(sig,newJob.status),jobsListSize);
-                        printJob(newJob, 2);
-                        printf("condition lautre \n");
-                        /*char* mot = malloc(sizeof(char)*11);
-                        switch(sig){
-                            case SIGCONT :      
-                                strcpy(mot,"Running   ");
-                                break;
-                            case SIGSTOP :
-                            case SIGTSTP :
-                                strcpy(mot,"Stopped   ");
-                                break;
-                            case SIGKILL :
-                            case SIGTERM :
-                                strcpy(mot,"Killed    ");
-                                //newJob.status=-1;
-                                break;
-                            case SIGINT :
-                            case SIGQUIT : 
-                                strcpy(mot,"Interrupt ");
-                                break;
-                        }
-                        fprintf(stderr,"[%d] %d %s %s\n", newJob.jobsId, newJob.pid, mot, newJob.commande);*/
+                        majStatusJobs(fils, jobsList, 2, jobsListSize);
+                        printJob(jobs+(jobsListSize-1), 2, &nb_jobs);
                     }
                     break;
                 }
@@ -496,9 +466,9 @@ int main(){
     }
     // on ouvre notreterminal
     while(1){
-        procesusDone(jobsList,jobsListSize);   
+        procesusMaj(jobsList,jobsListSize);   
         //on affiche les jobs done avant d'afficher le prompts on met egalement à jour le nombre de jobs en cours
-        printJobsDone(jobsList,&jobsListSize,&nb_jobs);
+        printJobsDone(jobsList,&jobsListSize,&nb_jobs, false);
         char* prompt_buffer = prompt();
         
         // on laisse la main à l'utilisateur

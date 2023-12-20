@@ -16,9 +16,9 @@ struct Job {
     int jobsId;
     bool gotSig;
 };
-int printJobsDone(struct Job * jobs,unsigned* size,int* nbJobs);
+int printJobsDone(struct Job * jobs,unsigned* size,int* nbJobs, bool cmd_jobs);
 struct Job createJob(pid_t pid,char* cmd,int status);
-int printJob(struct Job job, int sortie);
+int printJob(struct Job* job, int sortie, int* nb_jobs);
 int printJobs(struct Job * jobs ,unsigned *jobsSize,int* nbJobs);
 void majStatusJobs(pid_t pid,struct Job* jobs,int status,int size);
 int jobsEnd(const struct Job* jobs,int nbJobs);

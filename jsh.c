@@ -71,7 +71,8 @@ bool is_redirect(char* r){
     return (strstr(" < > >| >> 2> 2>| 2>> ",r)!=NULL
             && (strcmp(r,"2")!=0) && (strcmp(r,"|")!=0));
 }
-procesusDone(struct Job* jobs, unsigned jobsSize) {
+
+void procesusDone(struct Job* jobs, unsigned jobsSize) {
     for (int i = 0; i < jobsSize; ++i) {
         if (jobs[i].status == 1) { // Job en cours d'exécution
             int status;
@@ -88,20 +89,16 @@ procesusDone(struct Job* jobs, unsigned jobsSize) {
             }
         }
     }
-    return 0;
-
- 
-
 }
 
 void sigchld_handler(int signum) {
     int status;
     pid_t pid;
-
     while ((pid = waitpid(-1, &status, WNOHANG)) > 0) {
          majStatusJobs(pid, jobsList, 0, jobsListSize); 
     }
 }
+
 int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct Job* jobs,unsigned int* jobsSize){
     char* copy_line = malloc(sizeof(char)*(strlen(ligne)+1));
     strcpy(copy_line,ligne);
@@ -170,7 +167,8 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                         jobs[(*jobsSize)]=newJob;
                         ++(*jobsSize);
                         ++nb_jobs;
-                        fprintf(stderr, "[%d] %d Running    %s\n",jobs[*(jobsSize)-1].jobsId,newJob.pid,jobs[*(jobsSize)-1].commande);
+                        //fprintf(stderr, "[%d] %d Running    %s\n",jobs[*(jobsSize)-1].jobsId,newJob.pid,jobs[*(jobsSize)-1].commande);
+                        printJob(newJob, 2);
                         free(copy_line);
                         free(cmd);
                         return 0;
@@ -267,12 +265,12 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
         }
         else if(strcmp(mot,"jobs")==0){
             procesusDone(jobs,nbJobs);
-            printJob(jobs,&nbJobs,&nb_jobs);
+            printJobs(jobs,&nbJobs,&nb_jobs);
             last_return_value = 0;
         }
 
         else if(strcmp(mot,"kill")==0){
-            int sig = 0;
+            int sig = 15;
             int pid = -1;
             if(nbr_mots==1){
                 fprintf(stderr, "kill : usage : kill [-signal] [pid]\n");
@@ -280,13 +278,9 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
             }
             else if (nbr_mots==2){
                 mot = strtok_r(NULL, "\t ", &rest);
-                
                 if(mot[0]=='%'){
-                   
                     int num_job = atoi(mot+1);
-                   
                     for(int i=0;i<nbJobs;++i){
-                      
                         if(jobs[i].jobsId==num_job){
                             pid = jobs[i].pid;
                             last_return_value = mon_kill(sig, pid, jobs, nbJobs,&nb_jobs);
@@ -294,7 +288,6 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                     }
                 }
                 else if(isdigit(mot[0])){
-                    
                     pid = atoi(mot);
                     last_return_value = mon_kill(sig, pid, jobs, nbJobs,&nb_jobs);
                 }
@@ -310,11 +303,9 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                     last_return_value = 1; 
                 }
                 else{
-                   
                     sig = -(atoi(mot));
                     mot = strtok_r(NULL, "\t ", &rest);
                     if(mot[0]=='%'){
-                       
                         int num_job = atoi(mot+1);
                         for(int i=0;i<nbJobs;++i){
                             if(jobs[i].jobsId==num_job){
@@ -355,7 +346,7 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                             perror("Arguments invalides\n");
                         }
                         else{
-                              perror("Erreur d'exécution de la commande externe\n");
+                            perror("Erreur d'exécution de la commande externe\n");
                         }
                         for(int i = 0; i<nbr_mots;++i){
                             free(*(argv+i));
@@ -385,7 +376,7 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                             perror("Arguments invalides\n");
                         }
                         else{
-                              perror("Erreur d'exécution de la commande externe\n");
+                            perror("Erreur d'exécution de la commande externe\n");
                         }
                         for(int i = 0; i<nbr_mots;++i){
                             free(*(argv+i));
@@ -397,10 +388,58 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                         
                 default ://le code du père
                     int status;
-                    waitpid(fils, &status,0);
+                    struct Job newJob=createJob(fils,cmd,1);
+                    jobsList[jobsListSize]=newJob;
+                    ++jobsListSize;
+                    ++nb_jobs;
+                    waitpid(fils, &status,WUNTRACED | WCONTINUED);
                     if(WIFEXITED(status)){//on récupère la valeur de retour du processus fils
                         last_return_value = WEXITSTATUS(status);
-                       
+                        majStatusJobs(fils,jobsList,-1,jobsListSize);
+                        --nb_jobs;
+                    }
+
+                    else if(WIFSTOPPED(status)){
+                        int sig = WSTOPSIG(status);
+                        printf("signal = %d\n",sig);
+                        majStatusJobs(fils,jobsList,maj_statut_sig(sig,newJob.status),jobsListSize);
+                        printJob(newJob, 2);
+                        printf("condition stop \n");
+                    }
+
+                    else if(WIFCONTINUED(status)){
+                        int sig = SIGCONT;
+                        printf("signal = %d\n",sig);
+                        majStatusJobs(fils,jobsList,maj_statut_sig(sig,newJob.status),jobsListSize);
+                        printJob(newJob, 2);
+                        printf("condition continue \n");
+                    }
+                    else if(WIFSIGNALED(status)){
+                        int sig = WTERMSIG(status);
+                        printf("signal = %d\n",sig);
+                        majStatusJobs(fils,jobsList,maj_statut_sig(sig,newJob.status),jobsListSize);
+                        printJob(newJob, 2);
+                        printf("condition lautre \n");
+                        /*char* mot = malloc(sizeof(char)*11);
+                        switch(sig){
+                            case SIGCONT :      
+                                strcpy(mot,"Running   ");
+                                break;
+                            case SIGSTOP :
+                            case SIGTSTP :
+                                strcpy(mot,"Stopped   ");
+                                break;
+                            case SIGKILL :
+                            case SIGTERM :
+                                strcpy(mot,"Killed    ");
+                                //newJob.status=-1;
+                                break;
+                            case SIGINT :
+                            case SIGQUIT : 
+                                strcpy(mot,"Interrupt ");
+                                break;
+                        }
+                        fprintf(stderr,"[%d] %d %s %s\n", newJob.jobsId, newJob.pid, mot, newJob.commande);*/
                     }
                     break;
                 }
@@ -442,7 +481,7 @@ int main(){
     rl_outstream = stderr;
     write(1,"~ Mon terminal ~\n",17);
     //on créé la list de jobs 
-     jobsList=calloc(MAX_JOBS,sizeof(struct Job));
+    jobsList=calloc(MAX_JOBS,sizeof(struct Job));
     //    unsigned int jobsListSize = 0;//le nombre de jobs dans la list (done/en cours)
     // On initialise previous_path pour cd -
     char* previous_path = malloc(PATH_MAX);
@@ -457,18 +496,15 @@ int main(){
     }
     // on ouvre notreterminal
     while(1){
-   
         procesusDone(jobsList,jobsListSize);   
         //on affiche les jobs done avant d'afficher le prompts on met egalement à jour le nombre de jobs en cours
         printJobsDone(jobsList,&jobsListSize,&nb_jobs);
         char* prompt_buffer = prompt();
         
- 
         // on laisse la main à l'utilisateur
         char* ligne = readline(prompt_buffer);
         add_history(ligne); // pour utiliser les flèches
           
-
         // CTRL+D
         if(!ligne){
             mon_exit(last_return_value);
@@ -491,3 +527,8 @@ int main(){
     free(previous_path);
     return 0;
 }
+
+/* idee de lelyas et du romano
+  qd on fait un processus pour unnnn une commmande externe ou une commande en arriere plan 
+  avant le exec on met un handler qui maj le job correspondant a chaque fois qu'il recot
+  un signal et quil le print */

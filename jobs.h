@@ -18,7 +18,8 @@ struct Job {
 };
 int printJobsDone(struct Job * jobs,unsigned* size,int* nbJobs);
 struct Job createJob(pid_t pid,char* cmd,int status);
-int printJob(struct Job * jobs ,unsigned *jobsSize,int* nbJobs);
+int printJob(struct Job job, int sortie);
+int printJobs(struct Job * jobs ,unsigned *jobsSize,int* nbJobs);
 void majStatusJobs(pid_t pid,struct Job* jobs,int status,int size);
 int jobsEnd(const struct Job* jobs,int nbJobs);
 #endif

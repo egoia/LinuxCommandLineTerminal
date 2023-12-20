@@ -56,11 +56,7 @@ int pwd(){
 }
 
 int kill_pid(int sig, pid_t pid){
-    
-    if(sig==0){
-        sig = SIGTERM;
-    }
-    if(kill(pid, sig)==-1){
+    if(killpg(pid, sig)==-1){
         switch(errno){
             case EINVAL :
                 perror("ERREUR kill : Le signal donné n'existe pas");
@@ -79,43 +75,36 @@ int kill_pid(int sig, pid_t pid){
     return 0;
 }
 
+int maj_statut_sig(int sig, int statut_actuel){
+    switch(sig){
+        case SIGKILL :
+            return -2; 
+        case SIGTERM : 
+            return 4;
+        case SIGSTOP :
+        case SIGTSTP :
+            return 2;
+        case SIGCONT :
+            if(statut_actuel==2) return 1; 
+            else return statut_actuel;
+        case SIGINT :
+        case SIGQUIT :
+            return 3;
+        case SIGUSR1 :
+            return 4;
+        default : 
+            return statut_actuel;
+    }
+}
+
 int mon_kill(int sig, int pid, struct Job* jobs, int nb_jobs,int* jobsCur){
-      
     for(size_t i = 0; i<nb_jobs; ++i){
-       
         if(jobs[i].pid==pid){
-            int statut;
-            switch(sig){
-                case 0 : 
-                    statut = -2;                 
-                    break;
-                case SIGKILL :
-                    statut = -2;                    
-                    break;
-                case SIGTERM : 
-                    statut = 4;                
-                    break;
-                case SIGSTOP :
-                case SIGTSTP :
-                    statut = 2;                  
-                    break;
-                case SIGCONT :
-                    if(jobs[i].status==2){ statut = 1; ++(*jobsCur);}
-                    else statut = jobs[i].status;
-                    break;
-                case SIGINT :
-                case SIGQUIT :
-                    statut = 3;
-                    break;
-                case SIGUSR1 :
-                    statut = 5;
-                default : 
-                    statut = jobs[i].status;
-                    break;
-            }
+            pid_t pgid = getpgid(jobs[i].pid);
+            int statut = maj_statut_sig(sig,jobs[i].status);
             majStatusJobs(jobs[i].pid,jobs,statut,nb_jobs);
             jobs[i].gotSig=true;
-            return kill_pid(sig, jobs[i].pid);
+            return kill_pid(sig, pgid);
         }
     }
     return 1;

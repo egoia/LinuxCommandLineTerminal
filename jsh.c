@@ -81,11 +81,7 @@ void procesusMaj(struct Job* jobs, unsigned jobsSize) {
                 perror("waitpid");
             } 
             else if (wpid != 0) { // Le processus fils a changé d'état
-                if (WIFEXITED(status)) {
-                    last_return_value = WEXITSTATUS(status);
-                    majStatusJobs(jobs[i].pid, jobs, 0, jobsSize); // Mettre à jour le statut du job
-                }
-                else if (WIFCONTINUED(status)) {
+                if (WIFCONTINUED(status)) {
                     majStatusJobs(jobs[i].pid, jobs, 1, jobsSize); // Mettre à jour le statut du job
                     printJob(&jobs[i], 2, &nb_jobs);
                 }
@@ -416,6 +412,10 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                     else if(WIFSTOPPED(status)){
                         majStatusJobs(fils, jobsList, 2, jobsListSize);//si le processus à reçu le signal SIGSTP ou SIGSTOP on met le statut du jobs à 2(stopped)
                         printJob(jobs+(jobsListSize-1), 2, &nb_jobs);//on affiche que le procesus à reçu  le signal stopped
+                    }
+                    else{
+                        majStatusJobs(fils,jobsList,-2,jobsListSize);
+                        printJob(jobs+(jobsListSize-1), 2, &nb_jobs);
                     }
                     break;
                 }

@@ -54,7 +54,7 @@ int pwd(){
   return 0;  
 
 }
-
+//envoie le signale de commande kill au groupe de processus pid
 int kill_pid(int sig, pid_t pid){
     if(killpg(pid, sig)==-1){
         switch(errno){
@@ -74,7 +74,7 @@ int kill_pid(int sig, pid_t pid){
     }
     return 0;
 }
-
+//renvoie le statut en fonction du signal reçu
 int maj_statut_sig(int sig, int statut_actuel){
     switch(sig){
         case SIGKILL :
@@ -100,9 +100,9 @@ int maj_statut_sig(int sig, int statut_actuel){
 int mon_kill(int sig, int pid, struct Job* jobs, int nb_jobs,int* jobsCur){
     for(size_t i = 0; i<nb_jobs; ++i){
         if(jobs[i].pid==pid){
-            pid_t pgid = getpgid(jobs[i].pid);
+            pid_t pgid = getpgid(jobs[i].pid);//recupere le groupe du processus pid
             int statut = maj_statut_sig(sig,jobs[i].status);
-            majStatusJobs(jobs[i].pid,jobs,statut,nb_jobs);
+            majStatusJobs(jobs[i].pid,jobs,statut,nb_jobs);//met à jour le statut du job
             jobs[i].gotSig=true;
             return kill_pid(sig, pgid);
         }

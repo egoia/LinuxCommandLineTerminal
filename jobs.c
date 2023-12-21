@@ -27,7 +27,7 @@ void majStatusJobs(pid_t pid,struct Job* jobs,int status,int size){
     }
 }
 //affiche les jobs terminé
-int printJobsDone(struct Job * jobs,unsigned* size,int* nbJobs, bool cmd_jobs){
+int printJobsDone(struct Job * jobs,unsigned* size,int* nbJobs){
     for(int i = 0 ;i < *size;++i){ 
         char* mot = malloc(sizeof(char)*12);
         bool b = true;
@@ -41,9 +41,6 @@ int printJobsDone(struct Job * jobs,unsigned* size,int* nbJobs, bool cmd_jobs){
         case 3 :
             strcpy(mot,"Interrupt ");
             break;
-        /*case 4 :
-            strcpy(mot,"Terminated");
-            break;*/
         case 0 :
             strcpy(mot,"Done      ");
             break;
@@ -56,8 +53,7 @@ int printJobsDone(struct Job * jobs,unsigned* size,int* nbJobs, bool cmd_jobs){
                 --(*nbJobs);  
                 jobs[i].status=-1;
                 if(jobs[i].jobsId==lastJobsId)--lastJobsId;
-                if(!cmd_jobs) fprintf(stderr, "[%d] %d %s %s\n", jobs[i].jobsId, jobs[i].pid, mot, jobs[i].commande);
-                else fprintf(stdout, "[%d] %d %s %s\n", jobs[i].jobsId, jobs[i].pid, mot, jobs[i].commande);
+                fprintf(stderr, "[%d] %d %s %s\n", jobs[i].jobsId, jobs[i].pid, mot, jobs[i].commande);
             }
         }
         else {jobs[i].gotSig=false;}
@@ -70,6 +66,7 @@ int printJobsDone(struct Job * jobs,unsigned* size,int* nbJobs, bool cmd_jobs){
     return 1;
 }
 
+//affiche un job sur la sortie standart ou erreur
 int printJob(struct Job* job, int sortie, int* nb_jobs){
     char* mot = malloc(sizeof(char)*11);
         switch (job->status)
@@ -105,6 +102,7 @@ int printJob(struct Job* job, int sortie, int* nb_jobs){
     return 0;
 }
 
+//affiche tout les jobs du tableau de jobs
 int printJobs(struct Job * jobs ,unsigned* jobsSize,int* nbJobs){ 
     for(int i=0;i<*jobsSize;++i){
         if(printJob(&jobs[i],1, nbJobs)==1) return 1;

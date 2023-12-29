@@ -134,22 +134,29 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
     }
 
     //PIPE
-    /*int nbr_occ_pipe;
+    int nbr_occ_pipe;
     if((nbr_occ_pipe = nbr_occurrences(copy_line, " | "))){
         if(arriere_plan){
-            if(fork()==0){
-                setpgid(0,0);//on place le fils dans un groupe de processus
-                my_pipe(copy_line,nbr_occ_pipe);
-                free(copy_line);
-                free(prompt_buffer);
-                free(ligne);
-                exit(0);
+            switch(fork()){
+                case 0:
+                    setpgid(0,0);//on place le fils dans un groupe de processus
+                    my_pipe(copy_line,nbr_occ_pipe);
+                    free(copy_line);
+                    free(prompt_buffer);
+                    free(ligne);
+                    exit(0);
+                case -1:
+                    perror("fork dans copy_line");
+                    free(copy_line);
+                    return 1;
+                default:
             }
+            
         }
         my_pipe(copy_line, nbr_occ_pipe);
         free(copy_line);
         return 0;
-    }*/
+    }
 
 
     char* mot = strtok_r(copy_line,"\t ", &rest);

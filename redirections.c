@@ -257,3 +257,6 @@ int redirect(char* fic, char* type){
     return 0;
 }
 */
+int my_pipe(char* ligne, int n){
+    return 0;
+}

@@ -67,6 +67,22 @@ int nombreMots(char* s){
     return nbr;
 }
 
+int nbr_occurrences(char* chaine, char* sous_chaine){
+    int cmpt = 0;
+    size_t scLength = strlen(sous_chaine);
+
+    if(scLength==0){
+        return 0;
+    }
+
+    const char* currentPosition = chaine;
+    while((currentPosition=strstr(currentPosition, sous_chaine))!=NULL){
+        cmpt++;
+        currentPosition+=scLength;
+    }
+    return cmpt;
+}
+
 bool is_redirect(char* r){
     return (strstr(" < > >| >> 2> 2>| 2>> ",r)!=NULL
             && (strcmp(r,"2")!=0) && (strcmp(r,"|")!=0));
@@ -117,8 +133,28 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
         copy_line[longueur_ligne-1] = '\0';
     }
 
-    char* mot = strtok_r(copy_line,"\t ", &rest);
+    //PIPE
+    /*int nbr_occ_pipe;
+    if((nbr_occ_pipe = nbr_occurrences(copy_line, " | "))){
+        if(arriere_plan){
+            if(fork()==0){
+                setpgid(0,0);//on place le fils dans un groupe de processus
+                my_pipe(copy_line,nbr_occ_pipe);
+                free(copy_line);
+                free(prompt_buffer);
+                free(ligne);
+                exit(0);
+            }
+        }
+        my_pipe(copy_line, nbr_occ_pipe);
+        free(copy_line);
+        return 0;
+    }*/
 
+
+    char* mot = strtok_r(copy_line,"\t ", &rest);
+    
+    //recuperation de la commande seule sans redirections
     if(mot!=NULL){
         char* cmd = malloc(sizeof(char)*(strlen(ligne)+1));
         strcpy(cmd,mot);
@@ -128,7 +164,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
             strcat(cmd, mot);
             mot = strtok_r(NULL,"\t ", &rest);
         }
-
+        //recupération des redirections
         while(mot!=NULL){
             char* type = strdup(mot);
             mot = strtok_r(NULL,"\t ", &rest);

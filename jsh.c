@@ -67,6 +67,22 @@ int nombreMots(char* s){
     return nbr;
 }
 
+int nbr_occurrences(char* chaine, char* sous_chaine){
+    int cmpt = 0;
+    size_t scLength = strlen(sous_chaine);
+
+    if(scLength==0){
+        return 0;
+    }
+
+    const char* currentPosition = chaine;
+    while((currentPosition=strstr(currentPosition, sous_chaine))!=NULL){
+        cmpt++;
+        currentPosition+=scLength;
+    }
+    return cmpt;
+}
+
 bool is_redirect(char* r){
     return (strstr(" < > >| >> 2> 2>| 2>> ",r)!=NULL
             && (strcmp(r,"2")!=0) && (strcmp(r,"|")!=0));
@@ -89,6 +105,7 @@ void procesusMaj(struct Job* jobs, unsigned jobsSize) {
         }
     }
 }
+
 /*Cette fonction verifie si les procesus fils ce sont terminé normalement si oui alors change le statut à done 
 sinon change le statut à killed*/
 void sigchld_handler(int signum) {
@@ -123,13 +140,13 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
         char* cmd = malloc(sizeof(char)*(strlen(ligne)+1));
         strcpy(cmd,mot);
         mot = strtok_r(NULL,"\t ", &rest);
-        while(mot!=NULL && !is_redirect(mot)){
+        while(mot!=NULL && !is_redirect(mot) && strcmp(mot,"<(")!=0){
             strcat(cmd, " ");
             strcat(cmd, mot);
             mot = strtok_r(NULL,"\t ", &rest);
         }
 
-        while(mot!=NULL){
+        while(mot!=NULL && is_redirect(mot)){
             char* type = strdup(mot);
             mot = strtok_r(NULL,"\t ", &rest);
             if(mot==NULL){
@@ -148,7 +165,93 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
             mot = strtok_r(NULL, "\t ", &rest);
         }
 
+        if(mot!=NULL && strcmp(mot,"<(")==0){ // substitution de processus
+        
+            int occ = nbr_occurrences(ligne," <( "); // le nbr de commandes dans la ligne
+
+            // on crée les tubes nommés (dans le répértoire tmp)
+            for(size_t i = 0; i<occ; ++i){
+                char* tube_nomme = malloc(11+nb_chiffres(i));
+                sprintf(tube_nomme, "/tmp/tube%lu", i);
+                mkfifo(tube_nomme, 0666);
+                free(tube_nomme);
+            }
+
+            char* current_pos = ligne; // pour le parcours de la ligne
+
+            for(size_t i = 0; i<occ; ++i){ // on parcourt la ligne de commandes
+
+                current_pos = strstr(current_pos,"<(") + 2;
+                char* tmp = malloc(strlen(ligne)+1);
+                int c = 0;
+                while(*(current_pos+c)!=')'){
+                    *(tmp + c) = *(current_pos+c);
+                    ++c;
+                }
+                current_pos+=c;
+                *(tmp+c) = '\0';
+
+                // pour ajouter les paramètres à notre commande cmd
+                char* tube_nomme = malloc(11+nb_chiffres(i));
+                sprintf(tube_nomme, "/tmp/tube%lu", i);
+
+                switch(fork()){
+                    case -1 :
+                        perror("fork substitution de processus");
+                        free(tmp);
+                        return 1;
+
+                    case 0 :
+                        // on ouvre en écriture chacun des tubes nommés
+                        // et on lui redirige la sortie standard
+                        int original_stdout = dup(1);
+                        int tube;
+                        if((tube=open(tube_nomme, O_WRONLY ))==-1){
+                            perror("erreur open");
+                        }
+                        dup2(tube,1);
+                        int nbr_mots = nombreMots(tmp);
+                        // on évalue la commande actuelle
+                        evaluate_cmd(tmp, nbr_mots, previous_path, prompt_buffer, jobs, *jobsSize, false);
+                        dup2(original_stdout,1);
+                        close(tube); // fermer le tube
+                        
+                        free(tube_nomme);
+                        free(tmp);
+                        exit(0);
+
+                    default : // on ne fait rien
+                        free(tmp); 
+                        break;         
+                }
+            }
+            
+            // on ajoute les paramètres sous forme /tmp/tubei
+            // à la commande de base
+            for(size_t i = 0; i<occ; ++i){
+                char* tube_nomme = malloc(11+nb_chiffres(i));
+                sprintf(tube_nomme, "/tmp/tube%lu", i);
+                strcat(cmd, " ");
+                strcat(cmd, tube_nomme);
+                free(tube_nomme);
+            }
+
+            // on évalue notre nouvelle ligne de commandes
+            int nbr_mots = nombreMots(cmd);
+            evaluate_cmd(cmd, nbr_mots, previous_path, prompt_buffer, jobs, *jobsSize, false);
+
+            // on unlink nos tubes nommés
+            for(size_t i = 0; i<occ; ++i){
+                char* tube_nomme = malloc(11+nb_chiffres(i));
+                sprintf(tube_nomme, "/tmp/tube%lu", i);
+                unlink(tube_nomme);
+                free(tube_nomme);
+            }
+            return 0; 
+        }
+
         int nbr_mots = nombreMots(cmd);
+
         if(nbr_mots>0){
             //execution d'une commande en arrière plan
             if(arriere_plan){
@@ -344,6 +447,7 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                 *(argv+i) = strdup(arg);
             }
             *(argv+nbr_mots)=NULL;
+
             //execution de la commande externe en arrière plan
             if(background){
                 if(execvp(mot, argv)==-1){//si l'execution ne marche pas on écrit le message d'erreur qui convient
@@ -374,6 +478,7 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                     perror("fork");
                     last_return_value=1;
                     break;
+
                 case 0 ://le code du fils
                     setpgid(0,0);//on place le fils dans un groupe de procesus
                     if(execvp(mot, argv)==-1){//si l'execution ne marche pas on écrit le message d'erreur qui convient
@@ -394,7 +499,7 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                             free(argv);
                             free(copy_cmd);
                             exit(last_return_value);
-                        }
+                    }
                         
                 default ://le code du père
                     int status;
@@ -403,7 +508,9 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                     jobsList[jobsListSize]=newJob;
                     ++jobsListSize;
                     ++nb_jobs;
+                    tcsetpgrp(STDIN_FILENO, fils);
                     waitpid(fils, &status,WUNTRACED | WCONTINUED);
+                    tcsetpgrp(STDIN_FILENO, getpgrp());
                     if(WIFEXITED(status)){//on récupère la valeur de retour du processus fils
                         last_return_value = WEXITSTATUS(status);
                         majStatusJobs(fils,jobsList,-1,jobsListSize);//si le processus a terminé normalement on l'enleve de la liste des jobs
@@ -420,7 +527,6 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                     break;
                 }
             }
-            
             //on libère la mémoire allouée pour le tableau
             for(int i = 0; i<nbr_mots;++i){
                 free(*(argv+i));
@@ -473,9 +579,27 @@ int main(){
 
     // enregistrement du gestionnaire de signal pour SIGCHLD
     if (sigaction(SIGCHLD, &sa, NULL) == -1) {     
-        perror("sigaction");
+        perror("sigaction 1");
         exit(EXIT_FAILURE);
     }
+
+    // ignorer les signaux SIGINT SIGTERM SIGTTIN SIGQUIT SIGTTOU SITSTP
+    struct sigaction action;
+    memset(&action, 0, sizeof(struct sigaction));
+    action.sa_handler = SIG_IGN;
+
+    if
+     (sigaction(SIGINT, &action, NULL)==-1
+     || sigaction(SIGTERM, &action, NULL)==-1
+     || sigaction(SIGTTIN, &action, NULL)==-1
+     || sigaction(SIGQUIT, &action, NULL)==-1
+     || sigaction(SIGTTOU, &action, NULL)==-1
+     || sigaction(SIGTSTP, &action, NULL)==-1)
+    {
+        perror("sigaction 2");
+        exit(EXIT_FAILURE);
+    }
+
     // on ouvre notre terminal
     while(1){
         procesusMaj(jobsList,jobsListSize);   
@@ -509,8 +633,3 @@ int main(){
     free(previous_path);
     return 0;
 }
-
-/* idee de lelyas et du romano
-  qd on fait un processus pour unnnn une commmande externe ou une commande en arriere plan 
-  avant le exec on met un handler qui maj le job correspondant a chaque fois qu'il recot
-  un signal et quil le print */

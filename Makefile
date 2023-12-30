@@ -19,4 +19,4 @@ test :
 	valgrind ./jsh
 
 clean:
-	rm -rf $(EXEC) *.o
+	rm -rf $(EXEC) *.o 

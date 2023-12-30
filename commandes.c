@@ -109,7 +109,9 @@ int mon_kill(int sig, int pid, struct Job* jobs, int nb_jobs,int* jobsCur){
     }
     return 1;
 }
-
+int bg(int jobsId){
+    return 0;
+}
 // quitter le programme
 int mon_exit(int val){
     write(1,"fermeture...\n", 13);

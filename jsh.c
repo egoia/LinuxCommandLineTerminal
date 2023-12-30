@@ -128,6 +128,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
     char* rest;
 
     bool arriere_plan = false;
+    bool is_sub_proc = false;
     int longueur_ligne = strlen(copy_line);
     if (longueur_ligne > 0 && copy_line[longueur_ligne - 1] == '&') {
         arriere_plan = true;
@@ -146,7 +147,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
             mot = strtok_r(NULL,"\t ", &rest);
         }
 
-        while(mot!=NULL && is_redirect(mot)){
+        while(mot!=NULL && is_redirect(mot)){ // c'est une redirection
             char* type = strdup(mot);
             mot = strtok_r(NULL,"\t ", &rest);
             if(mot==NULL){
@@ -165,9 +166,9 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
             mot = strtok_r(NULL, "\t ", &rest);
         }
 
+        int occ = nbr_occurrences(ligne," <( "); // le nbr de commandes dans la ligne
         if(mot!=NULL && strcmp(mot,"<(")==0){ // substitution de processus
-        
-            int occ = nbr_occurrences(ligne," <( "); // le nbr de commandes dans la ligne
+            is_sub_proc = true;
 
             // on crée les tubes nommés (dans le répértoire tmp)
             for(size_t i = 0; i<occ; ++i){
@@ -237,17 +238,6 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
             }
 
             // on évalue notre nouvelle ligne de commandes
-            int nbr_mots = nombreMots(cmd);
-            evaluate_cmd(cmd, nbr_mots, previous_path, prompt_buffer, jobs, *jobsSize, false);
-
-            // on unlink nos tubes nommés
-            for(size_t i = 0; i<occ; ++i){
-                char* tube_nomme = malloc(11+nb_chiffres(i));
-                sprintf(tube_nomme, "/tmp/tube%lu", i);
-                unlink(tube_nomme);
-                free(tube_nomme);
-            }
-            return 0; 
         }
 
         int nbr_mots = nombreMots(cmd);
@@ -294,6 +284,16 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
             return 0;
         }
 
+        if(is_sub_proc){
+            // on unlink nos tubes nommés si c'était une substitution de processus
+            for(size_t i = 0; i<occ; ++i){
+                char* tube_nomme = malloc(11+nb_chiffres(i));
+                sprintf(tube_nomme, "/tmp/tube%lu", i);
+                unlink(tube_nomme);
+                free(tube_nomme);
+            }
+        }
+        
         free(copy_line);
         free(cmd);
         return 1;
@@ -602,7 +602,7 @@ int main(){
 
     // on ouvre notre terminal
     while(1){
-        procesusMaj(jobsList,jobsListSize);   
+        procesusMaj(jobsList,jobsListSize);    
         //on affiche les jobs done avant d'afficher le prompts on met egalement à jour le nombre de jobs en cours
         printJobsDone(jobsList,&jobsListSize,&nb_jobs);
         char* prompt_buffer = prompt();

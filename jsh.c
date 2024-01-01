@@ -126,7 +126,9 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
     char* copy_line = malloc(sizeof(char)*(strlen(ligne)+1));
     strcpy(copy_line,ligne);
     char* rest;
-
+ 
+    //on verifie si la commande doit etre effectuée à l'arriere plan 
+    //si c'est le cas on met arriere_plan a true et on enleve le &
     bool arriere_plan = false;
     int longueur_ligne = strlen(copy_line);
     if (longueur_ligne > 0 && copy_line[longueur_ligne - 1] == '&') {
@@ -136,17 +138,17 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
 
     char* mot = strtok_r(copy_line,"\t ", &rest);
 
-    if(mot!=NULL){
+    if(mot!=NULL){//on enregistre la cmd avant les redirections
         char* cmd = malloc(sizeof(char)*(strlen(ligne)+1));
         strcpy(cmd,mot);
         mot = strtok_r(NULL,"\t ", &rest);
-        while(mot!=NULL && !is_redirect(mot) && strcmp(mot,"<(")!=0){
+        while(mot!=NULL && !is_redirect(mot) && strcmp(mot,"<(")!=0 && strcmp(mot,"|")!=0){
             strcat(cmd, " ");
             strcat(cmd, mot);
             mot = strtok_r(NULL,"\t ", &rest);
         }
 
-        while(mot!=NULL && is_redirect(mot)){
+        while(mot!=NULL && is_redirect(mot)){//on fait les redirections
             char* type = strdup(mot);
             mot = strtok_r(NULL,"\t ", &rest);
             if(mot==NULL){
@@ -250,12 +252,93 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
             return 0; 
         }
 
-        int nbr_mots = nombreMots(cmd);
+        // les PIPES
+        else if(mot!=NULL && strcmp(mot,"|")==0){
+            
+            int occ_pipe = nbr_occurrences(ligne, "|");
 
+            //on crée les pipes
+            int tab_pipe[occ_pipe][2];
+            for(int i = 0; i<occ_pipe; i++){
+                pipe(tab_pipe[i]);
+            }
+
+            char* copy_line2 = malloc(sizeof(char)*(strlen(ligne)+1));
+            strcpy(copy_line2,ligne);
+            char* rest2;
+
+            //pour la premiere cmd on ne redirige pas l'entrée
+            char* current_pos = strtok_r(copy_line2,"|", &rest2);
+            switch(fork()){
+                case 0:
+                    dup2(tab_pipe[0][1], 1);
+                    evaluate_ligne(current_pos, previous_path, prompt_buffer, jobs, jobsSize);
+                    free(copy_line2);
+                    free(copy_line);
+                    free(cmd);
+                    exit(0);
+                case -1:
+                    perror("fork 1 pipes");
+                    return 1;
+                default:
+                    close(tab_pipe[0][1]);
+                    current_pos = strtok_r(NULL,"|", &rest2);
+                    break;
+            }
+            
+
+            
+            int i = 0; // sert a savoir si c'est la derniere cmd
+            while(current_pos!=NULL && i<occ_pipe-1){
+                switch(fork()){
+                    case 0:
+                        dup2(tab_pipe[i][0], 0);
+                        dup2(tab_pipe[i+1][1], 1);
+                        evaluate_ligne(current_pos, previous_path, prompt_buffer, jobs, jobsSize);
+                        free(copy_line2);
+                        free(copy_line);
+                        free(cmd);
+                        exit(0);
+                    case -1:
+                        perror("fork pipes");
+                        return 1;
+                    default:
+                        close(tab_pipe[i][0]);
+                        close(tab_pipe[i+1][1]);
+                        current_pos = strtok_r(NULL,"|", &rest2);
+                        i++;
+                        break;
+                }
+            }
+
+            //derniere cmd on ne redirige pas la sortie
+            int pid;
+            switch(pid=fork()){
+                case 0:
+                    dup2(tab_pipe[occ_pipe-1][0], 0);
+                   evaluate_ligne(current_pos, previous_path, prompt_buffer, jobs, jobsSize);
+                    free(copy_line2);
+                    free(copy_line);
+                    free(cmd);
+                    exit(0);
+                case -1:
+                    perror("fork 1 pipes");
+                    return 1;
+                default:
+                    close(tab_pipe[occ_pipe-1][0]);
+                    int status;
+                    waitpid(pid, &status, 0);
+                    free(copy_line2);
+                    free(copy_line);
+                    free(cmd);
+                    return 0;
+            }
+        }
+
+        int nbr_mots = nombreMots(cmd);
         if(nbr_mots>0){
             //execution d'une commande en arrière plan
             if(arriere_plan){
-                int status;
                 pid_t pid=fork();
                 switch(pid){
                     case -1 :
@@ -281,9 +364,6 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                         free(copy_line);
                         free(cmd);
                         return 0;
-                }
-                if (WIFEXITED(status)) {
-                    last_return_value = WEXITSTATUS(status);
                 }
             }
 

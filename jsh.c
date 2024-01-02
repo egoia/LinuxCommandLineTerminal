@@ -144,14 +144,16 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
     bool is_sub_proc = false;
     // substitution de processus
     if(strstr(ligne, " <( ")){ 
+        //fprintf(stderr, "line = %s\n",ligne);
+
         is_sub_proc = true;
 
         //int occ_substi = nbr_occurrences(ligne," <( "); // le nbr de commandes dans la ligne 
         char* ligne_substituée = calloc(strlen(ligne)+1, sizeof(char));
         char* current_pos = ligne;// pour le parcours de la ligne
-        int i = 0;
+        //int i = 0;
         int nb_substi = 0;
-        int c = 0;
+        //int c = 0;
 
         char* copy_line3 = calloc(strlen(ligne)+1,sizeof(char));
         strcpy(copy_line3,ligne);
@@ -165,94 +167,74 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
             sprintf(tube_nomme, "/tmp/tube%d", nb_substi);
             mkfifo(tube_nomme, 0666);
 
-            while(tmp!=NULL && strcmp(tmp,"<(")!=0 && strcmp(tmp,")")!=0){
+            while(tmp!=NULL && strcmp(tmp,"<(")!=0 /*&& strcmp(tmp,")")!=0*/){
                 strcat(ligne_substituée, " ");
                 strcat(ligne_substituée, tmp);
                 tmp = strtok_r(NULL, "\t ", &rest1);
             }
-
-            char* subline = calloc(strlen(ligne)+1,sizeof(char));
-            int parentheses = 1;
-            tmp = strtok_r(NULL, "\t ", &rest1);
             
-            while(tmp!=NULL && parentheses!=0){
-                if(strcmp(tmp,"<(")==0) ++parentheses;
-                else if(strcmp(tmp,")")==0) --parentheses;
-                if(parentheses!=0){
-                    strcat(subline," ");
-                    strcat(subline,tmp);
-                }
+            if(tmp == NULL){
+                unlink(tube_nomme);
+                //free(ligne_substituée);
+                //free(tube_nomme);
+            }
+            else{
+                char* subline = calloc(strlen(ligne)+1,sizeof(char));
+                int parentheses = 1;
                 tmp = strtok_r(NULL, "\t ", &rest1);
-            }
-
-        /*    char* next_substi = strstr(current_pos+c,"<(");
-
-            char* tmp1 = malloc(strlen(ligne)+1);
-            int c1 = 0;
-            while(c<strlen(ligne) && strcmp(current_pos+c, next_substi)!=0){
-                //fprintf(stderr, "current_pos +c = %d\n",*(current_pos+c));
-                *(tmp1+c1) = *(current_pos+c);
-                //fprintf(stderr, "ligne_substituée +i = %d\n",*(ligne_substituée +i));
-                c++;
-                c1++;
-            }
-            c+=2;
-            *(tmp1+c1) = '\0';
-            strcat(ligne_substituée,tmp1);
-            //fprintf(stderr, "ligne de commande substituée = %s\n",copy_line);
-
-            char* tmp = malloc(strlen(ligne)+1);
-            int c2 = 0;
-            while(c<strlen(ligne)&&*(current_pos+c)!=')'){
-                *(tmp + c2) = *(current_pos+c);
-                ++c;
-                ++c2;
-            }
-            c++;
-            *(tmp+c2) = '\0';
-*/
-
-            switch(fork()){
-                case -1 :
-                    perror("fork substitution de processus");
-                    free(tmp);
-                    free(ligne_substituée);
-                    free(copy_line);
-                    free(tube_nomme);
-                    //on redirige les sorties et entrées telles qu'elles étaient à la base
-                    dup2(original_stdin, 0);
-                    dup2(original_stdout, 1);
-                    dup2(original_stderr, 2);
-                    return 1;
-
-                case 0 :
-                    // on ouvre en écriture chacun des tubes nommés
-                    // et on lui redirige la sortie standard
-                    int tube;
-                    if((tube=open(tube_nomme, O_WRONLY ))==-1){
-                        perror("erreur open");
+                
+                while(tmp!=NULL && parentheses!=0){
+                    if(strcmp(tmp,"<(")==0) ++parentheses;
+                    else if(strcmp(tmp,")")==0) --parentheses;
+                    if(parentheses!=0){
+                        strcat(subline," ");
+                        strcat(subline,tmp);
                     }
-                    dup2(tube,1);
-                    // on évalue la ligne de commande entre les parantheses
-                    evaluate_ligne(subline, previous_path, prompt_buffer, jobs, jobsSize);
-                    close(tube); // fermer le tube
-                    
-                    free(ligne_substituée);
-                    free(tube_nomme);
-                    free(copy_line);
-                    exit(0);
+                    tmp = strtok_r(NULL, "\t ", &rest1);
+                }
+                //fprintf(stderr, "sub_line = %s\n",subline);
 
-                default : // on ajoute a la nouvelle ligne de commande l'adresse du tube
-                    strcat(ligne_substituée, " ");
-                    strcat(ligne_substituée, tube_nomme);
-                    i+=11+nb_chiffres(nb_substi);
+                switch(fork()){
+                    case -1 :
+                        perror("fork substitution de processus");
+                        free(tmp);
+                        free(ligne_substituée);
+                        free(copy_line);
+                        free(tube_nomme);
+                        //on redirige les sorties et entrées telles qu'elles étaient à la base
+                        dup2(original_stdin, 0);
+                        dup2(original_stdout, 1);
+                        dup2(original_stderr, 2);
+                        return 1;
 
-                    nb_substi++;
+                    case 0 :
+                        // on ouvre en écriture chacun des tubes nommés
+                        // et on lui redirige la sortie standard
+                        int tube;
+                        if((tube=open(tube_nomme, O_WRONLY ))==-1){
+                            perror("erreur open");
+                        }
+                        dup2(tube,1);
+                        // on évalue la ligne de commande entre les parantheses
+                        evaluate_ligne(subline, previous_path, prompt_buffer, jobs, jobsSize);
+                        close(tube); // fermer le tube
+                        
+                        free(ligne_substituée);
+                        free(tube_nomme);
+                        free(copy_line);
+                        exit(0);
 
-                    free(tube_nomme);
-                    break;         
+                    default : // on ajoute a la nouvelle ligne de commande l'adresse du tube
+                        strcat(ligne_substituée, " ");
+                        strcat(ligne_substituée, tube_nomme);
+                        i+=11+nb_chiffres(nb_substi);
+
+                        nb_substi++;
+
+                        free(tube_nomme);
+                        break;         
+                }
             }
-
         }
         strcpy(copy_line,ligne_substituée);
         //fprintf(stderr, "ligne de commande substituée = %s\n",copy_line);

@@ -153,15 +153,39 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
         int nb_substi = 0;
         int c = 0;
 
-        while(c<strlen(ligne)){
+        char* copy_line3 = calloc(strlen(ligne)+1,sizeof(char));
+        strcpy(copy_line3,ligne);
+        char* rest1;
+        char* tmp = strtok_r(copy_line3, "\t ", &rest1);
+
+        while(tmp!=NULL){
             
             // on crée les tubes nommés (dans le répértoire tmp)
             char* tube_nomme = malloc(10+nb_chiffres(nb_substi));
             sprintf(tube_nomme, "/tmp/tube%d", nb_substi);
             mkfifo(tube_nomme, 0666);
 
+            while(tmp!=NULL && strcmp(tmp,"<(")!=0 && strcmp(tmp,")")!=0){
+                strcat(ligne_substituée, " ");
+                strcat(ligne_substituée, tmp);
+                tmp = strtok_r(NULL, "\t ", &rest1);
+            }
 
-            char* next_substi = strstr(current_pos+c,"<(");
+            char* subline = calloc(strlen(ligne)+1,sizeof(char));
+            int parentheses = 1;
+            tmp = strtok_r(NULL, "\t ", &rest1);
+            
+            while(tmp!=NULL && parentheses!=0){
+                if(strcmp(tmp,"<(")==0) ++parentheses;
+                else if(strcmp(tmp,")")==0) --parentheses;
+                if(parentheses!=0){
+                    strcat(subline," ");
+                    strcat(subline,tmp);
+                }
+                tmp = strtok_r(NULL, "\t ", &rest1);
+            }
+
+        /*    char* next_substi = strstr(current_pos+c,"<(");
 
             char* tmp1 = malloc(strlen(ligne)+1);
             int c1 = 0;
@@ -186,7 +210,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
             }
             c++;
             *(tmp+c2) = '\0';
-
+*/
 
             switch(fork()){
                 case -1 :
@@ -210,13 +234,12 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                     }
                     dup2(tube,1);
                     // on évalue la ligne de commande entre les parantheses
-                    evaluate_ligne(tmp, previous_path, prompt_buffer, jobs, jobsSize);
+                    evaluate_ligne(subline, previous_path, prompt_buffer, jobs, jobsSize);
                     close(tube); // fermer le tube
                     
                     free(ligne_substituée);
                     free(tube_nomme);
                     free(copy_line);
-                    //free(tmp);
                     exit(0);
 
                 default : // on ajoute a la nouvelle ligne de commande l'adresse du tube
@@ -226,7 +249,6 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
 
                     nb_substi++;
 
-                    free(tmp); 
                     free(tube_nomme);
                     break;         
             }

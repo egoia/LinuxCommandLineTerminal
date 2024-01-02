@@ -151,9 +151,9 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
         //int occ_substi = nbr_occurrences(ligne," <( "); // le nbr de commandes dans la ligne 
         char* ligne_substituée = calloc(strlen(ligne)+1, sizeof(char));
         char* current_pos = ligne;// pour le parcours de la ligne
-        //int i = 0;
+        int i = 0;
         int nb_substi = 0;
-        //int c = 0;
+        int c = 0;
 
         char* copy_line3 = calloc(strlen(ligne)+1,sizeof(char));
         strcpy(copy_line3,ligne);

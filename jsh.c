@@ -51,6 +51,17 @@ char* chemin_tronque(char* path){
     return new_path;
 }
 
+//fonction pour remettre les sa handler a default
+void signal_default(){
+    // ignorer les signaux SIGINT SIGTERM SIGTTIN SIGQUIT SIGTTOU SITSTP
+    struct sigaction action;
+    memset(&action, 0, sizeof(struct sigaction));
+    action.sa_handler = SIG_DFL;
+    for(int i = 0; i<NSIG; i++){
+        sigaction(i, &action, NULL);
+    }
+}
+
 //compte le nombre de mots d'une chaine de characteres
 int nombreMots(char* s){
     int size = (strlen(s)+1);
@@ -123,9 +134,216 @@ void sigchld_handler(int signum) {
 }
 
 int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct Job* jobs,unsigned int* jobsSize){
+    int original_stdout = dup(1);
+    int original_stdin = dup(0);
+    int original_stderr = dup(2);
+
     char* copy_line = malloc(sizeof(char)*(strlen(ligne)+1));
-    strcpy(copy_line,ligne);
+    
+
+    bool is_sub_proc = false;
+    // substitution de processus
+    if(strstr(ligne, " <( ")){ 
+        is_sub_proc = true;
+
+        //int occ_substi = nbr_occurrences(ligne," <( "); // le nbr de commandes dans la ligne 
+        char* ligne_substituée = calloc(strlen(ligne)+1, sizeof(char));
+        char* current_pos = ligne;// pour le parcours de la ligne
+        int i = 0;
+        int nb_substi = 0;
+        int c = 0;
+
+        while(c<strlen(ligne)){
+            
+            // on crée les tubes nommés (dans le répértoire tmp)
+            char* tube_nomme = malloc(10+nb_chiffres(nb_substi));
+            sprintf(tube_nomme, "/tmp/tube%d", nb_substi);
+            mkfifo(tube_nomme, 0666);
+
+
+            char* next_substi = strstr(current_pos+c,"<(");
+
+            char* tmp1 = malloc(strlen(ligne)+1);
+            int c1 = 0;
+            while(c<strlen(ligne) && strcmp(current_pos+c, next_substi)!=0){
+                //fprintf(stderr, "current_pos +c = %d\n",*(current_pos+c));
+                *(tmp1+c1) = *(current_pos+c);
+                //fprintf(stderr, "ligne_substituée +i = %d\n",*(ligne_substituée +i));
+                c++;
+                c1++;
+            }
+            c+=2;
+            *(tmp1+c1) = '\0';
+            strcat(ligne_substituée,tmp1);
+            //fprintf(stderr, "ligne de commande substituée = %s\n",copy_line);
+
+            char* tmp = malloc(strlen(ligne)+1);
+            int c2 = 0;
+            while(c<strlen(ligne)&&*(current_pos+c)!=')'){
+                *(tmp + c2) = *(current_pos+c);
+                ++c;
+                ++c2;
+            }
+            c++;
+            *(tmp+c2) = '\0';
+
+
+            switch(fork()){
+                case -1 :
+                    perror("fork substitution de processus");
+                    free(tmp);
+                    free(ligne_substituée);
+                    free(copy_line);
+                    free(tube_nomme);
+                    //on redirige les sorties et entrées telles qu'elles étaient à la base
+                    dup2(original_stdin, 0);
+                    dup2(original_stdout, 1);
+                    dup2(original_stderr, 2);
+                    return 1;
+
+                case 0 :
+                    // on ouvre en écriture chacun des tubes nommés
+                    // et on lui redirige la sortie standard
+                    int tube;
+                    if((tube=open(tube_nomme, O_WRONLY ))==-1){
+                        perror("erreur open");
+                    }
+                    dup2(tube,1);
+                    // on évalue la ligne de commande entre les parantheses
+                    evaluate_ligne(tmp, previous_path, prompt_buffer, jobs, jobsSize);
+                    close(tube); // fermer le tube
+                    
+                    free(ligne_substituée);
+                    free(tube_nomme);
+                    free(copy_line);
+                    //free(tmp);
+                    exit(0);
+
+                default : // on ajoute a la nouvelle ligne de commande l'adresse du tube
+                    strcat(ligne_substituée, " ");
+                    strcat(ligne_substituée, tube_nomme);
+                    i+=11+nb_chiffres(nb_substi);
+
+                    nb_substi++;
+
+                    free(tmp); 
+                    free(tube_nomme);
+                    break;         
+            }
+
+        }
+        strcpy(copy_line,ligne_substituée);
+        //fprintf(stderr, "ligne de commande substituée = %s\n",copy_line);
+        free(ligne_substituée);
+    }
+    else{
+        strcpy(copy_line,ligne);
+    }
+
     char* rest;
+
+    // les PIPES
+    if(strstr(copy_line, " | ")){
+        int occ_pipe = nbr_occurrences(ligne, "|");
+
+        //on crée les pipes
+        int tab_pipe[occ_pipe][2];
+        for(int i = 0; i<occ_pipe; i++){
+            pipe(tab_pipe[i]);
+        }
+
+        char* copy_line2 = malloc(sizeof(char)*(strlen(ligne)+1));
+        strcpy(copy_line2,ligne);
+        char* rest2;
+
+        //pour la premiere cmd on ne redirige pas l'entrée
+        char* current_pos = strtok_r(copy_line2,"|", &rest2);
+        switch(fork()){
+            case 0:
+                dup2(tab_pipe[0][1], 1);
+                for(int i =0; i<occ_pipe; i++){
+                    close(tab_pipe[i][1]);
+                    close(tab_pipe[i][0]);
+                }
+                evaluate_ligne(current_pos, previous_path, prompt_buffer, jobs, jobsSize);
+                free(copy_line2);
+                free(copy_line);
+                exit(0);
+            case -1:
+                perror("fork 1 pipes");
+                //on redirige les sorties et entrées telles qu'elles étaient à la base
+                dup2(original_stdin, 0);
+                dup2(original_stdout, 1);
+                dup2(original_stderr, 2);
+                return 1;
+            default:
+                close(tab_pipe[0][1]);
+                current_pos = strtok_r(NULL,"|", &rest2);
+                break;
+        }
+        
+
+        
+        int i = 0; // sert a savoir si c'est la derniere cmd
+        while(current_pos!=NULL && i<occ_pipe-1){
+            switch(fork()){
+                case 0:
+                    dup2(tab_pipe[i][0], 0);
+                    dup2(tab_pipe[i+1][1], 1);
+                    for(int i =0; i<occ_pipe; i++){
+                        if(i!=0)close(tab_pipe[i][1]);
+                        close(tab_pipe[i][0]);
+                    }
+                    evaluate_ligne(current_pos, previous_path, prompt_buffer, jobs, jobsSize);
+                    free(copy_line2);
+                    free(copy_line);
+                    exit(0);
+                case -1:
+                    perror("fork pipes");
+                    //on redirige les sorties et entrées telles qu'elles étaient à la base
+                    dup2(original_stdin, 0);
+                    dup2(original_stdout, 1);
+                    dup2(original_stderr, 2);
+                    return 1;
+                default:
+                    close(tab_pipe[i][0]);
+                    close(tab_pipe[i+1][1]);
+                    current_pos = strtok_r(NULL,"|", &rest2);
+                    i++;
+                    break;
+            }
+        }
+
+        //derniere cmd on ne redirige pas la sortie
+        int pid;
+        switch(pid=fork()){
+            case 0:
+                dup2(tab_pipe[occ_pipe-1][0], 0);
+                close(tab_pipe[occ_pipe-1][0]);
+                evaluate_ligne(current_pos, previous_path, prompt_buffer, jobs, jobsSize);
+                free(copy_line2);
+                free(copy_line);
+                exit(0);
+            case -1:
+                perror("fork 1 pipes");
+                //on redirige les sorties et entrées telles qu'elles étaient à la base
+                dup2(original_stdin, 0);
+                dup2(original_stdout, 1);
+                dup2(original_stderr, 2);
+                return 1;
+            default:
+                close(tab_pipe[occ_pipe-1][0]);
+                int status;
+                waitpid(pid, &status, 0);
+                free(copy_line2);
+                free(copy_line);
+                //on redirige les sorties et entrées telles qu'elles étaient à la base
+                dup2(original_stdin, 0);
+                dup2(original_stdout, 1);
+                dup2(original_stderr, 2);
+                return 0;
+        }
+    }
  
     //on verifie si la commande doit etre effectuée à l'arriere plan 
     //si c'est le cas on met arriere_plan a true et on enleve le &
@@ -148,7 +366,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
             mot = strtok_r(NULL,"\t ", &rest);
         }
 
-        while(mot!=NULL && is_redirect(mot)){//on fait les redirections
+        while(mot!=NULL && is_redirect(mot)){ // c'est une redirection
             char* type = strdup(mot);
             mot = strtok_r(NULL,"\t ", &rest);
             if(mot==NULL){
@@ -166,175 +384,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
             free(type);
             mot = strtok_r(NULL, "\t ", &rest);
         }
-
-        if(mot!=NULL && strcmp(mot,"<(")==0){ // substitution de processus
-        
-            int occ = nbr_occurrences(ligne," <( "); // le nbr de commandes dans la ligne
-
-            // on crée les tubes nommés (dans le répértoire tmp)
-            for(size_t i = 0; i<occ; ++i){
-                char* tube_nomme = malloc(11+nb_chiffres(i));
-                sprintf(tube_nomme, "/tmp/tube%lu", i);
-                mkfifo(tube_nomme, 0666);
-                free(tube_nomme);
-            }
-
-            char* current_pos = ligne; // pour le parcours de la ligne
-
-            for(size_t i = 0; i<occ; ++i){ // on parcourt la ligne de commandes
-
-                current_pos = strstr(current_pos,"<(") + 2;
-                char* tmp = malloc(strlen(ligne)+1);
-                int c = 0;
-                while(*(current_pos+c)!=')'){
-                    *(tmp + c) = *(current_pos+c);
-                    ++c;
-                }
-                current_pos+=c;
-                *(tmp+c) = '\0';
-
-                // pour ajouter les paramètres à notre commande cmd
-                char* tube_nomme = malloc(11+nb_chiffres(i));
-                sprintf(tube_nomme, "/tmp/tube%lu", i);
-
-                switch(fork()){
-                    case -1 :
-                        perror("fork substitution de processus");
-                        free(tmp);
-                        return 1;
-
-                    case 0 :
-                        // on ouvre en écriture chacun des tubes nommés
-                        // et on lui redirige la sortie standard
-                        int original_stdout = dup(1);
-                        int tube;
-                        if((tube=open(tube_nomme, O_WRONLY ))==-1){
-                            perror("erreur open");
-                        }
-                        dup2(tube,1);
-                        int nbr_mots = nombreMots(tmp);
-                        // on évalue la commande actuelle
-                        evaluate_cmd(tmp, nbr_mots, previous_path, prompt_buffer, jobs, *jobsSize, false);
-                        dup2(original_stdout,1);
-                        close(tube); // fermer le tube
-                        
-                        free(tube_nomme);
-                        free(tmp);
-                        exit(0);
-
-                    default : // on ne fait rien
-                        free(tmp); 
-                        break;         
-                }
-            }
-            
-            // on ajoute les paramètres sous forme /tmp/tubei
-            // à la commande de base
-            for(size_t i = 0; i<occ; ++i){
-                char* tube_nomme = malloc(11+nb_chiffres(i));
-                sprintf(tube_nomme, "/tmp/tube%lu", i);
-                strcat(cmd, " ");
-                strcat(cmd, tube_nomme);
-                free(tube_nomme);
-            }
-
-            // on évalue notre nouvelle ligne de commandes
-            int nbr_mots = nombreMots(cmd);
-            evaluate_cmd(cmd, nbr_mots, previous_path, prompt_buffer, jobs, *jobsSize, false);
-
-            // on unlink nos tubes nommés
-            for(size_t i = 0; i<occ; ++i){
-                char* tube_nomme = malloc(11+nb_chiffres(i));
-                sprintf(tube_nomme, "/tmp/tube%lu", i);
-                unlink(tube_nomme);
-                free(tube_nomme);
-            }
-            return 0; 
-        }
-
-        // les PIPES
-        else if(mot!=NULL && strcmp(mot,"|")==0){
-            
-            int occ_pipe = nbr_occurrences(ligne, "|");
-
-            //on crée les pipes
-            int tab_pipe[occ_pipe][2];
-            for(int i = 0; i<occ_pipe; i++){
-                pipe(tab_pipe[i]);
-            }
-
-            char* copy_line2 = malloc(sizeof(char)*(strlen(ligne)+1));
-            strcpy(copy_line2,ligne);
-            char* rest2;
-
-            //pour la premiere cmd on ne redirige pas l'entrée
-            char* current_pos = strtok_r(copy_line2,"|", &rest2);
-            switch(fork()){
-                case 0:
-                    dup2(tab_pipe[0][1], 1);
-                    evaluate_ligne(current_pos, previous_path, prompt_buffer, jobs, jobsSize);
-                    free(copy_line2);
-                    free(copy_line);
-                    free(cmd);
-                    exit(0);
-                case -1:
-                    perror("fork 1 pipes");
-                    return 1;
-                default:
-                    close(tab_pipe[0][1]);
-                    current_pos = strtok_r(NULL,"|", &rest2);
-                    break;
-            }
-            
-
-            
-            int i = 0; // sert a savoir si c'est la derniere cmd
-            while(current_pos!=NULL && i<occ_pipe-1){
-                switch(fork()){
-                    case 0:
-                        dup2(tab_pipe[i][0], 0);
-                        dup2(tab_pipe[i+1][1], 1);
-                        evaluate_ligne(current_pos, previous_path, prompt_buffer, jobs, jobsSize);
-                        free(copy_line2);
-                        free(copy_line);
-                        free(cmd);
-                        exit(0);
-                    case -1:
-                        perror("fork pipes");
-                        return 1;
-                    default:
-                        close(tab_pipe[i][0]);
-                        close(tab_pipe[i+1][1]);
-                        current_pos = strtok_r(NULL,"|", &rest2);
-                        i++;
-                        break;
-                }
-            }
-
-            //derniere cmd on ne redirige pas la sortie
-            int pid;
-            switch(pid=fork()){
-                case 0:
-                    dup2(tab_pipe[occ_pipe-1][0], 0);
-                   evaluate_ligne(current_pos, previous_path, prompt_buffer, jobs, jobsSize);
-                    free(copy_line2);
-                    free(copy_line);
-                    free(cmd);
-                    exit(0);
-                case -1:
-                    perror("fork 1 pipes");
-                    return 1;
-                default:
-                    close(tab_pipe[occ_pipe-1][0]);
-                    int status;
-                    waitpid(pid, &status, 0);
-                    free(copy_line2);
-                    free(copy_line);
-                    free(cmd);
-                    return 0;
-            }
-        }
-
+           
         int nbr_mots = nombreMots(cmd);
         if(nbr_mots>0){
             //execution d'une commande en arrière plan
@@ -345,6 +395,10 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                         perror("fork dans copy_line");
                         free(copy_line);
                         free(cmd);
+                        //on redirige les sorties et entrées telles qu'elles étaient à la base
+                        dup2(original_stdin, 0);
+                        dup2(original_stdout, 1);
+                        dup2(original_stderr, 2);
                         return 1;
                     case 0 :
                         setpgid(0,0);//on place le fils dans un groupe de processus
@@ -361,6 +415,10 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                         ++(*jobsSize);
                         ++nb_jobs;
                         printJob(&newJob, 2, &nb_jobs);
+                        //on redirige les sorties et entrées telles qu'elles étaient à la base
+                        dup2(original_stdin, 0);
+                        dup2(original_stdout, 1);
+                        dup2(original_stderr, 2);
                         free(copy_line);
                         free(cmd);
                         return 0;
@@ -371,14 +429,47 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
 
             free(copy_line);
             free(cmd);
+            //on redirige les sorties et entrées telles qu'elles étaient à la base
+            dup2(original_stdin, 0);
+            dup2(original_stdout, 1);
+            dup2(original_stderr, 2);
+            if(is_sub_proc){
+                // on unlink nos tubes nommés si c'était une substitution de processus
+                int occ_substi = nbr_occurrences(ligne," <( "); // le nbr de commandes dans la ligne 
+                for(size_t i = 0; i<occ_substi; ++i){
+                    char* tube_nomme = malloc(11+nb_chiffres(i));
+                    sprintf(tube_nomme, "/tmp/tube%lu", i);
+                    unlink(tube_nomme);
+                    free(tube_nomme);
+                }
+            }
             return 0;
         }
 
+        if(is_sub_proc){
+            // on unlink nos tubes nommés si c'était une substitution de processus
+            int occ_substi = nbr_occurrences(ligne," <( "); // le nbr de commandes dans la ligne 
+            for(size_t i = 0; i<occ_substi; ++i){
+                char* tube_nomme = malloc(11+nb_chiffres(i));
+                sprintf(tube_nomme, "/tmp/tube%lu", i);
+                unlink(tube_nomme);
+                free(tube_nomme);
+            }
+        }
+        
         free(copy_line);
         free(cmd);
+        //on redirige les sorties et entrées telles qu'elles étaient à la base
+        dup2(original_stdin, 0);
+        dup2(original_stdout, 1);
+        dup2(original_stderr, 2);
         return 1;
     }
     free(copy_line);
+    //on redirige les sorties et entrées telles qu'elles étaient à la base
+    dup2(original_stdin, 0);
+    dup2(original_stdout, 1);
+    dup2(original_stderr, 2);
     return 1;
 }
 
@@ -561,6 +652,7 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
 
                 case 0 ://le code du fils
                     setpgid(0,0);//on place le fils dans un groupe de procesus
+                    signal_default();
                     if(execvp(mot, argv)==-1){//si l'execution ne marche pas on écrit le message d'erreur qui convient
                         last_return_value=1;
                         if(errno == ENOENT){
@@ -600,10 +692,10 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                         majStatusJobs(fils, jobsList, 2, jobsListSize);//si le processus à reçu le signal SIGSTP ou SIGSTOP on met le statut du jobs à 2(stopped)
                         printJob(jobs+(jobsListSize-1), 2, &nb_jobs);//on affiche que le procesus à reçu  le signal stopped
                     }
-                    else{
+                    /*else{
                         majStatusJobs(fils,jobsList,-2,jobsListSize);
                         printJob(jobs+(jobsListSize-1), 2, &nb_jobs);
-                    }
+                    }*/
                     break;
                 }
             }
@@ -682,7 +774,7 @@ int main(){
 
     // on ouvre notre terminal
     while(1){
-        procesusMaj(jobsList,jobsListSize);   
+        procesusMaj(jobsList,jobsListSize);    
         //on affiche les jobs done avant d'afficher le prompts on met egalement à jour le nombre de jobs en cours
         printJobsDone(jobsList,&jobsListSize,&nb_jobs);
         char* prompt_buffer = prompt();
@@ -695,17 +787,10 @@ int main(){
         if(!ligne){
             mon_exit(last_return_value);
         }
-
-        int original_stdout = dup(1);
-        int original_stdin = dup(0);
-        int original_stderr = dup(2);
+        
         // on récupère la ligne tapée par l'utilisateur et on l'évalue
         evaluate_ligne(ligne, previous_path, prompt_buffer,jobsList,&jobsListSize);
        
-        dup2(original_stdin, 0);
-        dup2(original_stdout, 1);
-        dup2(original_stderr, 2);
-
         // on libère la mémoire allouée
         free(ligne);
         free(prompt_buffer);

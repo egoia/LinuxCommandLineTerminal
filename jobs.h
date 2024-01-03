@@ -14,6 +14,7 @@ struct Job {
     char commande[256];
     int status; // État du job (running/1, done/0, stopped/2, supprimé/-1, killed/-2, interrupt/3, terminated/4)
     int jobsId;
+    bool background;
     bool gotSig;
 };
 int printJobsDone(struct Job * jobs,unsigned* size,int* nbJobs);

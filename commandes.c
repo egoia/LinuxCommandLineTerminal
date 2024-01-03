@@ -109,7 +109,51 @@ int mon_kill(int sig, int pid, struct Job* jobs, int nb_jobs,int* jobsCur){
     }
     return 1;
 }
+int bg(int jobsId,struct Job* jobsList,int jobsListSize){
+    for(int i=0;i<jobsListSize;++i){
+        struct Job job=jobsList[i];
+        if(jobsId==job.jobsId){
+            if(job.background){
+                job.background=true;
+                return mon_kill(SIGCONT,job.pid,jobsList,jobsListSize,0);
+            }
+            else{
+                fprintf(stderr,"le job est deja en arriere plan.");
+                return 1;
+            }
+        }
+    }
+    fprintf(stderr,"Le job n'existe pas.");
+    return 1;
+}
+int fg(int jobsId,struct Job* jobsList,int jobsListSize,int* nb_jobs){
+    for(int i=0;i<jobsListSize;++i){
+        struct Job job=jobsList[i];
+        if(jobsId==job.jobsId){
+            int status;
+            mon_kill(SIGCONT,job.pid,jobsList,jobsListSize,0);
+            tcsetpgrp(STDIN_FILENO,job.pid);
+            waitpid(job.pid, &status,WUNTRACED);
+            tcsetpgrp(STDIN_FILENO, getpgrp());
+            if(WIFEXITED(status)){//on récupère la valeur de retour du processus fils
+                majStatusJobs(job.pid,jobsList,-1,jobsListSize);//si le processus a terminé normalement on l'enleve de la liste des jobs
+                --(*nb_jobs);
+            }
+            else if(WIFSTOPPED(status)){
+                majStatusJobs(job.pid, jobsList, 2, jobsListSize);//si le processus à reçu le signal SIGSTP ou SIGSTOP on met le statut du jobs à 2(stopped)
+                printJob(jobsList+(jobsListSize-1), 2, nb_jobs);//on affiche que le procesus à reçu  le signal stopped
+            }
+            else if(WIFSIGNALED(status)){
+                majStatusJobs(job.pid, jobsList, -2, jobsListSize);//si le processus à reçu le signal SIGSTP ou SIGSTOP on met le statut du jobs à 2(stopped)
+                printJob(jobsList+(jobsListSize-1), 2, nb_jobs);//on affiche que le procesus à reçu  le signal stopped
+            }
+        
 
+        }
+    }
+
+    return 0;
+}
 // quitter le programme
 int mon_exit(int val){
     write(1,"fermeture...\n", 13);

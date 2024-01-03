@@ -612,7 +612,30 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                 }
             }
         }
+        else if(strcmp(mot,"bg")==0){
+            if(nbr_mots==2){
+                mot = strtok_r(NULL, "\t ", &rest);
+                if(mot[0]=='%'){
+                    int num_job=atoi(mot+1);
+                    last_return_value=bg(num_job,jobsList,jobsListSize);
+                }
+            }
+        }
+         
+    
+        else if(strcmp(mot,"fg")==0){
+            if(nbr_mots==2){
+                mot = strtok_r(NULL, "\t ", &rest);
+                if(mot[0]=='%'){
+                    int num_job=atoi(mot+1);
+                    last_return_value=fg(num_job,jobsList,jobsListSize,&nb_jobs);
+                }
+                else{
+                    fprintf(stderr,"argument incorrect");
+                }
+            }
 
+        }
         else{//commande externe
             //on alloue le tableau d'arguments et on le remplit
             char** argv = malloc((nbr_mots+1)*sizeof(char*));
@@ -687,7 +710,12 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                     tcsetpgrp(STDIN_FILENO, fils);
                     waitpid(fils, &status,WUNTRACED | WCONTINUED);
                     tcsetpgrp(STDIN_FILENO, getpgrp());
-                    if(WIFEXITED(status)){//on récupère la valeur de retour du processus fils
+                    if(WIFEXITED(status)||WIFSIGNALED(status)){//on récupère la valeur de retour du processus fils
+                        //si le processus a été tué
+                        int sig=WTERMSIG(status);
+                        if(sig==15){
+                            fprintf(stderr,"Terminated\n");
+                        }
                         last_return_value = WEXITSTATUS(status);
                         majStatusJobs(fils,jobsList,-1,jobsListSize);//si le processus a terminé normalement on l'enleve de la liste des jobs
                         --nb_jobs;
@@ -696,10 +724,6 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                         majStatusJobs(fils, jobsList, 2, jobsListSize);//si le processus à reçu le signal SIGSTP ou SIGSTOP on met le statut du jobs à 2(stopped)
                         printJob(jobs+(jobsListSize-1), 2, &nb_jobs);//on affiche que le procesus à reçu  le signal stopped
                     }
-                    /*else{
-                        majStatusJobs(fils,jobsList,-2,jobsListSize);
-                        printJob(jobs+(jobsListSize-1), 2, &nb_jobs);
-                    }*/
                     break;
                 }
             }

@@ -8,8 +8,19 @@ struct Job createJob(pid_t pid,char* cmd,int status){
     newJob.status=status;
     newJob.jobsId=++lastJobsId;
     newJob.gotSig=false;
+    struct Processus processus;
+    strcpy(processus.commande,cmd);
+    processus.pid=pid;
+    newJob.processus[0]=processus;
+    newJob.nbOfProc=1;
+
     return newJob;
 
+}
+int addProcToJob(struct Job* job,struct Processus newProc){
+    job->processus[job->nbOfProc]=newProc;
+    ++job->nbOfProc;
+    return 1;
 }
 //on verifie si tout les jobs sont finis 
 int jobsEnd(const struct Job* jobs,int nbJobs){
@@ -94,6 +105,7 @@ int printJob(struct Job* job, int sortie, int* nb_jobs){
                 job->status=-1;
                 break;
             default:
+                free(mot);
                 return 1 ;
         }
         if(sortie==1){ fprintf(stdout,"[%d] %d %s %s\n", job->jobsId, job->pid, mot, job->commande); } 
@@ -103,14 +115,126 @@ int printJob(struct Job* job, int sortie, int* nb_jobs){
 }
 
 //affiche tout les jobs du tableau de jobs
-int printJobs(struct Job * jobs ,unsigned* jobsSize,int* nbJobs){ 
+int printJobs(struct Job * jobs ,unsigned* jobsSize,int* nbJobs,bool printArborescence){ 
     for(int i=0;i<*jobsSize;++i){
-        if(printJob(&jobs[i],1, nbJobs)==1) return 1;
+        if(printArborescence){
+            if(printJobArborescence(&jobs[i],nbJobs,jobs[i].commande)==1) return 1;
+        }
+        else{
+            if(printJob(&jobs[i],1, nbJobs)==1) return 1;
+        }
     }
     //si tout les jobs sont finis alors on free les commandes de tout les du tableau puis on reinitialise les pointeur 
     if(jobsEnd(jobs,*jobsSize)){      
         lastJobsId=0;
         *jobsSize=0;
+    }
+    return 0;
+}
+int printJobArborescence(struct Job* job,int* nb_jobs,char* cmd){
+    char* mot = malloc(sizeof(char)*11);
+        switch (job->status)
+        {
+            case 0:
+                strcpy(mot,"Done      ");     
+                job->status=-1;
+                --*nb_jobs;
+                break;
+            case 1:      
+                strcpy(mot,"Running   ");
+                break;
+            case 2:
+                strcpy(mot,"Stopped   ");
+            break;
+            case -2 :
+                strcpy(mot,"Killed    ");
+                job->status=-1;
+                break;
+            case 3 : 
+                strcpy(mot,"Interrupt ");
+                break;
+            case 4 : 
+                strcpy(mot,"Terminated");
+                job->status=-1;
+                break;
+            default:
+                free(mot);
+                return 1 ;
+        }
+    printf("[%d] %d %s %s\n", job->jobsId, job->pid, mot, job->commande);
+    if(printProcessusFils(job->pid,job->commande,mot,false)==1){free(mot); return 1;;}
+    
+    for(int i =1;i<(job->nbOfProc)-1;i++){
+        struct Processus proc=job->processus[i];
+        printf("     |%d %s %s\n",job->processus->pid,mot,proc.commande);
+        if(printProcessusFils(proc.pid,proc.commande,mot,true)==1){free(mot);return 1;}
+    }
+    if(job->nbOfProc>1){
+        struct Processus proc=job->processus[job->nbOfProc-1];
+        printf("     %d %s %s\n",proc.pid,mot,proc.commande);
+        if(printProcessusFils(proc.pid,proc.commande,mot,false)==1){free(mot);return 1;}
+    }
+    free(mot); 
+    return 0;
+}
+//fonction pour afficher tout les processus fils de ppid
+int printProcessusFils(pid_t ppid ,char* cmd, char* status,bool isPipe){
+    DIR *dir;
+    struct dirent *entry;
+    struct stat st;
+    int fd;
+    char ref[500],path[500], buffer[1024];
+    int nb;
+    dir = opendir("/proc");
+    if (dir == NULL) {
+        perror("Erreur lors de l'ouverture de /proc");
+        return 1;
+    }
+    while ((entry = readdir(dir)) != NULL) {
+        sprintf(ref, "/proc/%s",entry->d_name);  
+        if (stat(ref, &st) == -1)perror("stat");
+        if (S_ISDIR(st.st_mode)) {
+            sprintf(path, "/proc/%s/status", entry->d_name);
+            if((fd = open(path, O_RDONLY))==-1);
+            else{
+                nb= read(fd, buffer, 1024- 1);
+                if (nb > 0) {
+                    buffer[nb] = '\0';
+                    char *linePPid = strstr(buffer, "PPid:");
+                    char *linePid = strstr(buffer, "Pid:");
+                    if (linePPid&&linePid) {
+                        pid_t ppidProc = atoi(linePPid + 5);
+                        pid_t pidProc=atoi(linePid+4);
+                        if (ppidProc == ppid) {
+                            if(isPipe)printf("     |%d %s %s\n", pidProc,status,cmd);
+                            else printf("     %d %s %s\n", pidProc,status,cmd);
+                            
+                        }
+                    }
+                }
+            }
+            close(fd);
+        }
+    }
+    closedir(dir);
+    return 0;
+}
+int printJobID(struct Job* jobsList,unsigned* jobsListSize,int* nbJobs,int jobId,bool printArborescence){
+   for(int i=0;i<*jobsListSize;++i){
+        if(jobsList[i].jobsId==jobId){
+            if(printArborescence){
+                if(printJobArborescence(&jobsList[i],nbJobs,jobsList[i].commande)==1) return 1;
+            }
+            else{
+                if(printJob(&jobsList[i],1,nbJobs)==1) return 1;
+            }
+            break;
+        }
+    }
+    //si tout les jobs sont finis alors on free les commandes de tout les du tableau puis on reinitialise les pointeur 
+    if(jobsEnd(jobsList,*jobsListSize)){      
+        lastJobsId=0;
+        *jobsListSize=0;
     }
     return 0;
 }

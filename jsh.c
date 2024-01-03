@@ -116,7 +116,6 @@ void procesusMaj(struct Job* jobs, unsigned jobsSize) {
         }
     }
 }
-
 /*Cette fonction verifie si les procesus fils ce sont terminé normalement si oui alors change le statut à done 
 sinon change le statut à killed*/
 void sigchld_handler(int signum) {
@@ -547,9 +546,48 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
             last_return_value = 0;
         }
         else if(strcmp(mot,"jobs")==0){
-            procesusMaj(jobs,nbJobs);
-            printJobs(jobs,&nbJobs,&nb_jobs);
-            last_return_value = 0;
+            if(nbr_mots==1){
+                procesusMaj(jobs,nbJobs);
+                printJobs(jobs,&nbJobs,&nb_jobs,false);
+                last_return_value = 0;
+            }
+            else if(nbr_mots==2){
+                mot = strtok_r(NULL,"\t ", &rest);
+                if(strcmp(mot,"-t")==0){
+                    procesusMaj(jobs,nbJobs);
+                    last_return_value=printJobs(jobs,&nbJobs,&nb_jobs,true);
+                }
+                else if(mot[0]=='%'){
+
+                    pid_t jobId = atoi(mot+1);
+                    procesusMaj(jobs,nbJobs);
+                    last_return_value=printJobID(jobs,&nbJobs,&nb_jobs,jobId,false);
+                }
+                else{
+                     fprintf(stderr, "argument incorrect\n");
+                     last_return_value=1;
+                }
+
+            }
+            else if(nbr_mots==3){
+                mot = strtok_r(NULL,"\t ", &rest);
+                if(strcmp(mot,"-t")==0){
+                    mot = strtok_r(NULL,"\t ", &rest);
+                    if(mot[0]=='%'){
+                        pid_t jobId = atoi(mot+1);
+                        procesusMaj(jobs,nbJobs);
+                        last_return_value=printJobID(jobs,&nbJobs,&nb_jobs,jobId,true);
+                    }
+                    else{
+                        fprintf(stderr, "argument incorrect\n");
+                        last_return_value=1;
+                    }
+                }
+                else{
+                    fprintf(stderr, "argument incorrect\n");
+                    last_return_value=1;
+                }
+            }
         }
 
         else if(strcmp(mot,"kill")==0){
@@ -721,6 +759,8 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                         --nb_jobs;
                     }
                     else if(WIFSTOPPED(status)){
+                        int sig=WSTOPSIG(status);
+                        printf("%d\n",sig);
                         majStatusJobs(fils, jobsList, 2, jobsListSize);//si le processus à reçu le signal SIGSTP ou SIGSTOP on met le statut du jobs à 2(stopped)
                         printJob(jobs+(jobsListSize-1), 2, &nb_jobs);//on affiche que le procesus à reçu  le signal stopped
                     }

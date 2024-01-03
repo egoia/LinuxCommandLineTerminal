@@ -114,7 +114,7 @@ int bg(int jobsId,struct Job* jobsList,int jobsListSize){
         struct Job job=jobsList[i];
         if(jobsId==job.jobsId){
             if(job.background){
-                job.background=true;
+                jobsList[i].background=true;
                 return mon_kill(SIGCONT,job.pid,jobsList,jobsListSize,0);
             }
             else{
@@ -140,12 +140,13 @@ int fg(int jobsId,struct Job* jobsList,int jobsListSize,int* nb_jobs){
                 --(*nb_jobs);
             }
             else if(WIFSTOPPED(status)){
+
                 majStatusJobs(job.pid, jobsList, 2, jobsListSize);//si le processus à reçu le signal SIGSTP ou SIGSTOP on met le statut du jobs à 2(stopped)
-                printJob(jobsList+(jobsListSize-1), 2, nb_jobs);//on affiche que le procesus à reçu  le signal stopped
+                printJob(&job, 2, nb_jobs);//on affiche que le procesus à reçu  le signal stopped
             }
             else if(WIFSIGNALED(status)){
                 majStatusJobs(job.pid, jobsList, -2, jobsListSize);//si le processus à reçu le signal SIGSTP ou SIGSTOP on met le statut du jobs à 2(stopped)
-                printJob(jobsList+(jobsListSize-1), 2, nb_jobs);//on affiche que le procesus à reçu  le signal stopped
+                printJob(&job, 2, nb_jobs);//on affiche que le procesus à reçu  le signal stopped
             }
         
 
@@ -156,6 +157,6 @@ int fg(int jobsId,struct Job* jobsList,int jobsListSize,int* nb_jobs){
 }
 // quitter le programme
 int mon_exit(int val){
-    write(1,"fermeture...\n", 13);
+    //write(1,"fermeture...\n", 13);
     exit(val);
 }

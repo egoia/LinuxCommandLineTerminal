@@ -116,6 +116,7 @@ void procesusMaj(struct Job* jobs, unsigned jobsSize) {
         }
     }
 }
+
 /*Cette fonction verifie si les procesus fils ce sont terminé normalement si oui alors change le statut à done 
 sinon change le statut à killed*/
 void sigchld_handler(int signum) {
@@ -760,7 +761,6 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                     }
                     else if(WIFSTOPPED(status)){
                         int sig=WSTOPSIG(status);
-                        printf("%d\n",sig);
                         majStatusJobs(fils, jobsList, 2, jobsListSize);//si le processus à reçu le signal SIGSTP ou SIGSTOP on met le statut du jobs à 2(stopped)
                         printJob(jobs+(jobsListSize-1), 2, &nb_jobs);//on affiche que le procesus à reçu  le signal stopped
                     }

@@ -113,7 +113,7 @@ int bg(int jobsId,struct Job* jobsList,int jobsListSize){
     for(int i=0;i<jobsListSize;++i){
         struct Job job=jobsList[i];
         if(jobsId==job.jobsId){
-            if(job.background){
+            if(!job.background){
                 jobsList[i].background=true;
                 return mon_kill(SIGCONT,job.pid,jobsList,jobsListSize,0);
             }
@@ -131,6 +131,7 @@ int fg(int jobsId,struct Job* jobsList,int jobsListSize,int* nb_jobs){
         struct Job job=jobsList[i];
         if(jobsId==job.jobsId){
             int status;
+            jobsList[i].background=false;
             mon_kill(SIGCONT,job.pid,jobsList,jobsListSize,0);
             tcsetpgrp(STDIN_FILENO,job.pid);
             waitpid(job.pid, &status,WUNTRACED);

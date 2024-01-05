@@ -151,9 +151,9 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
         //int occ_substi = nbr_occurrences(ligne," <( "); // le nbr de commandes dans la ligne 
         char* ligne_substituée = calloc(strlen(ligne)+1, sizeof(char));
         char* current_pos = ligne;// pour le parcours de la ligne
-        int i = 0;
+        //int i = 0;
         int nb_substi = 0;
-        int c = 0;
+        //int c = 0;
 
         char* copy_line3 = calloc(strlen(ligne)+1,sizeof(char));
         strcpy(copy_line3,ligne);
@@ -163,18 +163,20 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
         while(tmp!=NULL){
             
             // on crée les tubes nommés (dans le répértoire tmp)
-            char* tube_nomme = malloc(10+nb_chiffres(nb_substi));
+           /* char* tube_nomme = malloc(10+nb_chiffres(nb_substi));
             sprintf(tube_nomme, "/tmp/tube%d", nb_substi);
-            mkfifo(tube_nomme, 0666);
+            mkfifo(tube_nomme, 0666);*/
+            int tube[2];
+            pipe(tube);
 
-            while(tmp!=NULL && strcmp(tmp,"<(")!=0 /*&& strcmp(tmp,")")!=0*/){
+            while(tmp!=NULL && strcmp(tmp,"<(")!=0 && strcmp(tmp,")")!=0){
                 strcat(ligne_substituée, " ");
                 strcat(ligne_substituée, tmp);
                 tmp = strtok_r(NULL, "\t ", &rest1);
             }
             
             if(tmp == NULL){
-                unlink(tube_nomme);
+                //unlink(tube_nomme);
                 //free(ligne_substituée);
                 //free(tube_nomme);
             }
@@ -200,7 +202,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                         free(tmp);
                         free(ligne_substituée);
                         free(copy_line);
-                        free(tube_nomme);
+                        //free(tube_nomme);
                         //on redirige les sorties et entrées telles qu'elles étaient à la base
                         dup2(original_stdin, 0);
                         dup2(original_stdout, 1);
@@ -210,28 +212,34 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                     case 0 :
                         // on ouvre en écriture chacun des tubes nommés
                         // et on lui redirige la sortie standard
-                        int tube;
+                        /*int tube;
                         if((tube=open(tube_nomme, O_WRONLY ))==-1){
                             perror("erreur open");
-                        }
-                        dup2(tube,1);
+                        }*/
+                        close(tube[0]);
+                        dup2(tube[1],1);
                         // on évalue la ligne de commande entre les parantheses
                         evaluate_ligne(subline, previous_path, prompt_buffer, jobs, jobsSize);
-                        close(tube); // fermer le tube
+                        close(tube[1]); // fermer le tube
                         
                         free(ligne_substituée);
-                        free(tube_nomme);
+                        //free(tube_nomme);
                         free(copy_line);
                         exit(0);
 
                     default : // on ajoute a la nouvelle ligne de commande l'adresse du tube
                         strcat(ligne_substituée, " ");
-                        strcat(ligne_substituée, tube_nomme);
-                        i+=11+nb_chiffres(nb_substi);
+                        char* buffer1 = malloc(9+nb_chiffres(tube[0]));
+                        sprintf(buffer1, "/dev/fd/%d", tube[0] );
+                        strcat(ligne_substituée, buffer1);
+                        close(tube[1]);
+                        //i+=11+nb_chiffres(nb_substi);
 
                         nb_substi++;
+                        int status;
+                        wait(&status);
 
-                        free(tube_nomme);
+                        free(buffer1);
                         break;         
                 }
             }

@@ -144,16 +144,10 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
     bool is_sub_proc = false;
     // substitution de processus
     if(strstr(ligne, " <( ")){ 
-        //fprintf(stderr, "line = %s\n",ligne);
-
         is_sub_proc = true;
 
-        //int occ_substi = nbr_occurrences(ligne," <( "); // le nbr de commandes dans la ligne 
         char* ligne_substituée = calloc(strlen(ligne)+1, sizeof(char));
-        char* current_pos = ligne;// pour le parcours de la ligne
-        //int i = 0;
         int nb_substi = 0;
-        //int c = 0;
 
         char* copy_line3 = calloc(strlen(ligne)+1,sizeof(char));
         strcpy(copy_line3,ligne);
@@ -162,10 +156,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
 
         while(tmp!=NULL){
             
-            // on crée les tubes nommés (dans le répértoire tmp)
-           /* char* tube_nomme = malloc(10+nb_chiffres(nb_substi));
-            sprintf(tube_nomme, "/tmp/tube%d", nb_substi);
-            mkfifo(tube_nomme, 0666);*/
+            // on crée les tubes anonymes
             int tube[2];
             pipe(tube);
 
@@ -175,12 +166,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                 tmp = strtok_r(NULL, "\t ", &rest1);
             }
             
-            if(tmp == NULL){
-                //unlink(tube_nomme);
-                //free(ligne_substituée);
-                //free(tube_nomme);
-            }
-            else{
+            if(tmp!=NULL){
                 char* subline = calloc(strlen(ligne)+1,sizeof(char));
                 int parentheses = 1;
                 tmp = strtok_r(NULL, "\t ", &rest1);
@@ -194,7 +180,6 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                     }
                     tmp = strtok_r(NULL, "\t ", &rest1);
                 }
-                //fprintf(stderr, "sub_line = %s\n",subline);
 
                 switch(fork()){
                     case -1 :
@@ -202,7 +187,8 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                         free(tmp);
                         free(ligne_substituée);
                         free(copy_line);
-                        //free(tube_nomme);
+                        free(copy_line3);
+                        free(subline);
                         //on redirige les sorties et entrées telles qu'elles étaient à la base
                         dup2(original_stdin, 0);
                         dup2(original_stdout, 1);
@@ -210,12 +196,6 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                         return 1;
 
                     case 0 :
-                        // on ouvre en écriture chacun des tubes nommés
-                        // et on lui redirige la sortie standard
-                        /*int tube;
-                        if((tube=open(tube_nomme, O_WRONLY ))==-1){
-                            perror("erreur open");
-                        }*/
                         close(tube[0]);
                         dup2(tube[1],1);
                         // on évalue la ligne de commande entre les parantheses
@@ -223,8 +203,9 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                         close(tube[1]); // fermer le tube
                         
                         free(ligne_substituée);
-                        //free(tube_nomme);
+                        free(copy_line3);
                         free(copy_line);
+                        free(subline);
                         exit(0);
 
                     default : // on ajoute a la nouvelle ligne de commande l'adresse du tube
@@ -233,20 +214,20 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                         sprintf(buffer1, "/dev/fd/%d", tube[0] );
                         strcat(ligne_substituée, buffer1);
                         close(tube[1]);
-                        //i+=11+nb_chiffres(nb_substi);
 
                         nb_substi++;
                         int status;
                         wait(&status);
 
                         free(buffer1);
+                        free(subline);
                         break;         
                 }
             }
         }
         strcpy(copy_line,ligne_substituée);
-        //fprintf(stderr, "ligne de commande substituée = %s\n",copy_line);
         free(ligne_substituée);
+        free(copy_line3);
     }
     else{
         strcpy(copy_line,ligne);
@@ -256,7 +237,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
 
     // les PIPES
     if(strstr(copy_line, " | ")){
-        int occ_pipe = nbr_occurrences(ligne, "|");
+        int occ_pipe = nbr_occurrences(copy_line, "|");
 
         //on crée les pipes
         int tab_pipe[occ_pipe][2];
@@ -264,8 +245,8 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
             pipe(tab_pipe[i]);
         }
 
-        char* copy_line2 = malloc(sizeof(char)*(strlen(ligne)+1));
-        strcpy(copy_line2,ligne);
+        char* copy_line2 = malloc(sizeof(char)*(strlen(copy_line)+1));
+        strcpy(copy_line2,copy_line);
         char* rest2;
 
         //pour la premiere cmd on ne redirige pas l'entrée
@@ -366,7 +347,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
         copy_line[longueur_ligne-1] = '\0';
     }
 
-    char* mot = strtok_r(copy_line,"\t ", &rest);
+    char* mot = strtok_r(copy_line,"\t )", &rest);
 
     if(mot!=NULL){//on enregistre la cmd avant les redirections
         char* cmd = malloc(sizeof(char)*(strlen(ligne)+1));
@@ -768,7 +749,6 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                         --nb_jobs;
                     }
                     else if(WIFSTOPPED(status)){
-                        int sig=WSTOPSIG(status);
                         majStatusJobs(fils, jobsList, 2, jobsListSize);//si le processus à reçu le signal SIGSTP ou SIGSTOP on met le statut du jobs à 2(stopped)
                         printJob(jobs+(jobsListSize-1), 2, &nb_jobs);//on affiche que le procesus à reçu  le signal stopped
                     }

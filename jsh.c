@@ -103,7 +103,7 @@ void procesusMaj(struct Job* jobs, unsigned jobsSize) {
     for (int i = 0; i < jobsSize; ++i) {
         if (jobs[i].status == 1 ||jobs[i].status == 2) { // Job en cours d'exécution
             int status;
-            pid_t wpid = waitpid(jobs[i].pid, &status, WNOHANG | WCONTINUED);
+            pid_t wpid = waitpid(jobs[i].pid, &status, WNOHANG | WCONTINUED | WUNTRACED);
             if (wpid == -1) {
                 perror("waitpid");
             } 
@@ -112,10 +112,15 @@ void procesusMaj(struct Job* jobs, unsigned jobsSize) {
                     majStatusJobs(jobs[i].pid, jobs, 1, jobsSize); // Mettre à jour le statut du job
                     printJob(&jobs[i], 2, &nb_jobs);
                 }
+                else if(WIFSTOPPED(status)){
+                        majStatusJobs(jobs[i].pid, jobs, 2, jobsSize); // Mettre à jour le statut du job
+                        printJob(&jobs[i], 2, &nb_jobs);//on affiche que le procesus à reçu  le signal stopped
+                }
             }
         }
     }
 }
+
 
 /*Cette fonction verifie si les procesus fils ce sont terminé normalement si oui alors change le statut à done 
 sinon change le statut à killed*/

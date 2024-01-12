@@ -13,15 +13,15 @@ struct Job createJob(pid_t pid,char* cmd,int status){
     processus.pid=pid;
     newJob.processus[0]=processus;
     newJob.nbOfProc=1;
-
     return newJob;
-
 }
+
 int addProcToJob(struct Job* job,struct Processus newProc){
     job->processus[job->nbOfProc]=newProc;
     ++job->nbOfProc;
     return 1;
 }
+
 //on verifie si tout les jobs sont finis 
 int jobsEnd(const struct Job* jobs,int nbJobs){
     for(int i=0;i<nbJobs;i++){
@@ -29,6 +29,7 @@ int jobsEnd(const struct Job* jobs,int nbJobs){
     }
     return 1;
 }
+
 //pour mettre à jour le status d'un job;
 void majStatusJobs(pid_t pid,struct Job* jobs,int status,int size){
     for(int i =0;i<size;++i){
@@ -37,6 +38,7 @@ void majStatusJobs(pid_t pid,struct Job* jobs,int status,int size){
         }
     }
 }
+
 //affiche les jobs terminé
 int printJobsDone(struct Job * jobs,unsigned* size,int* nbJobs){
     for(int i = 0 ;i < *size;++i){ 
@@ -131,6 +133,7 @@ int printJobs(struct Job * jobs ,unsigned* jobsSize,int* nbJobs,bool printArbore
     }
     return 0;
 }
+
 int printJobArborescence(struct Job* job,int* nb_jobs,char* cmd){
     char* mot = malloc(sizeof(char)*11);
         switch (job->status)
@@ -177,6 +180,7 @@ int printJobArborescence(struct Job* job,int* nb_jobs,char* cmd){
     free(mot); 
     return 0;
 }
+
 //fonction pour afficher tout les processus fils de ppid
 int printProcessusFils(pid_t ppid ,char* cmd, char* status,bool isPipe){
     DIR *dir;
@@ -219,6 +223,7 @@ int printProcessusFils(pid_t ppid ,char* cmd, char* status,bool isPipe){
     closedir(dir);
     return 0;
 }
+
 int printJobID(struct Job* jobsList,unsigned* jobsListSize,int* nbJobs,int jobId,bool printArborescence){
    for(int i=0;i<*jobsListSize;++i){
         if(jobsList[i].jobsId==jobId){

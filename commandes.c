@@ -54,6 +54,7 @@ int pwd(){
   return 0;  
 
 }
+
 //envoie le signale de commande kill au groupe de processus pid
 int kill_pid(int sig, pid_t pid){
     if(killpg(pid, sig)==-1){
@@ -74,6 +75,7 @@ int kill_pid(int sig, pid_t pid){
     }
     return 0;
 }
+
 //renvoie le statut en fonction du signal reçu
 int maj_statut_sig(int sig, int statut_actuel){
     switch(sig){
@@ -109,23 +111,22 @@ int mon_kill(int sig, int pid, struct Job* jobs, int nb_jobs,int* jobsCur){
     }
     return 1;
 }
+
 int bg(int jobsId,struct Job* jobsList,int jobsListSize){
     for(int i=0;i<jobsListSize;++i){
         struct Job job=jobsList[i];
         if(jobsId==job.jobsId){
-            if(!job.background){
+           
                 jobsList[i].background=true;
                 return mon_kill(SIGCONT,job.pid,jobsList,jobsListSize,0);
-            }
-            else{
-                fprintf(stderr,"le job est deja en arriere plan.");
-                return 1;
-            }
+            
+          
         }
     }
     fprintf(stderr,"Le job n'existe pas.");
     return 1;
 }
+
 int fg(int jobsId,struct Job* jobsList,int jobsListSize,int* nb_jobs){
     for(int i=0;i<jobsListSize;++i){
         struct Job job=jobsList[i];
@@ -156,8 +157,9 @@ int fg(int jobsId,struct Job* jobsList,int jobsListSize,int* nb_jobs){
 
     return 0;
 }
+
 // quitter le programme
 int mon_exit(int val){
-    //write(1,"fermeture...\n", 13);
+    write(1,"fermeture...\n", 13);
     exit(val);
 }

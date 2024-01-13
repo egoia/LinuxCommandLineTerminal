@@ -138,7 +138,7 @@ void sigchld_handler(int signum) {
     }
 }
 
-int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct Job* jobs,unsigned int* jobsSize){
+int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct Job* jobs,unsigned int* jobsSize,pid_t pgid,bool isPipe){
     int original_stdout = dup(1);
     int original_stdin = dup(0);
     int original_stderr = dup(2);
@@ -204,7 +204,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                         close(tube[0]);
                         dup2(tube[1],1);
                         // on évalue la ligne de commande entre les parantheses
-                        evaluate_ligne(subline, previous_path, prompt_buffer, jobs, jobsSize);
+                        evaluate_ligne(subline, previous_path, prompt_buffer, jobs, jobsSize,pgid,isPipe);
                         close(tube[1]); // fermer le tube
                         
                         free(ligne_substituée);
@@ -243,7 +243,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
     // les PIPES
     if(strstr(copy_line, " | ")){
         int occ_pipe = nbr_occurrences(copy_line, "|");
-
+       
         //on crée les pipes
         int tab_pipe[occ_pipe][2];
         for(int i = 0; i<occ_pipe; i++){
@@ -253,17 +253,20 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
         char* copy_line2 = malloc(sizeof(char)*(strlen(copy_line)+1));
         strcpy(copy_line2,copy_line);
         char* rest2;
-
+        
         //pour la premiere cmd on ne redirige pas l'entrée
         char* current_pos = strtok_r(copy_line2,"|", &rest2);
-        switch(fork()){
+        pid_t pgidF=fork();
+        switch(pgidF){
             case 0:
+                setpgid(0,0);
                 dup2(tab_pipe[0][1], 1);
                 for(int i =0; i<occ_pipe; i++){
                     close(tab_pipe[i][1]);
                     close(tab_pipe[i][0]);
                 }
-                evaluate_ligne(current_pos, previous_path, prompt_buffer, jobs, jobsSize);
+
+                evaluate_ligne(current_pos, previous_path, prompt_buffer, jobs, jobsSize,getpgrp(),true);
                 free(copy_line2);
                 free(copy_line);
                 exit(0);
@@ -281,18 +284,19 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
         }
         
 
-        
+        setpgid(pgidF,pgidF);
         int i = 0; // sert a savoir si c'est la derniere cmd
         while(current_pos!=NULL && i<occ_pipe-1){
             switch(fork()){
                 case 0:
+                    setpgid(0,pgidF);
                     dup2(tab_pipe[i][0], 0);
                     dup2(tab_pipe[i+1][1], 1);
                     for(int i =0; i<occ_pipe; i++){
                         if(i!=0)close(tab_pipe[i][1]);
                         close(tab_pipe[i][0]);
                     }
-                    evaluate_ligne(current_pos, previous_path, prompt_buffer, jobs, jobsSize);
+                    evaluate_ligne(current_pos, previous_path, prompt_buffer, jobs, jobsSize,pgidF,true);
                     free(copy_line2);
                     free(copy_line);
                     exit(0);
@@ -316,9 +320,10 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
         int pid;
         switch(pid=fork()){
             case 0:
+                setpgid(0,pgidF);
                 dup2(tab_pipe[occ_pipe-1][0], 0);
                 close(tab_pipe[occ_pipe-1][0]);
-                evaluate_ligne(current_pos, previous_path, prompt_buffer, jobs, jobsSize);
+                evaluate_ligne(current_pos, previous_path, prompt_buffer, jobs, jobsSize,pgidF,true);
                 free(copy_line2);
                 free(copy_line);
                 exit(0);
@@ -332,7 +337,17 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
             default:
                 close(tab_pipe[occ_pipe-1][0]);
                 int status;
-                waitpid(pid, &status, 0);
+                tcsetpgrp(STDIN_FILENO, pgidF);
+                while ((pid = waitpid(-pgidF, &status, 0)) > 0) {
+                    //gestion des signaux du pipe
+                    if (WIFEXITED(status)) {
+                        
+                    }
+                    else{
+                    
+                    }
+                }
+                tcsetpgrp(STDIN_FILENO, getpgrp());
                 free(copy_line2);
                 free(copy_line);
                 //on redirige les sorties et entrées telles qu'elles étaient à la base
@@ -341,6 +356,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                 dup2(original_stderr, 2);
                 return 0;
         }
+        
     }
  
     //on verifie si la commande doit etre effectuée à l'arriere plan 
@@ -400,7 +416,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                         return 1;
                     case 0 :
                         setpgid(0,0);//on place le fils dans un groupe de processus
-                        evaluate_cmd(cmd, nbr_mots, previous_path, prompt_buffer,jobs,*jobsSize,true);
+                        evaluate_cmd(cmd, nbr_mots, previous_path, prompt_buffer,jobs,*jobsSize,true,0,isPipe);
                         free(copy_line);
                         free(prompt_buffer);
                         free(ligne);
@@ -422,8 +438,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                         return 0;
                 }
             }
-
-            evaluate_cmd(cmd, nbr_mots, previous_path, prompt_buffer,jobs,*jobsSize,false);
+            evaluate_cmd(cmd, nbr_mots, previous_path, prompt_buffer,jobs,*jobsSize,false,pgid,isPipe);
 
             free(copy_line);
             free(cmd);
@@ -471,7 +486,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
     return 1;
 }
 
-void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_buffer,struct Job* jobs,unsigned int nbJobs,bool background){
+void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_buffer,struct Job* jobs,unsigned int nbJobs,bool background,pid_t pgid,bool isPipe){
     char* copy_cmd = malloc(sizeof(char)*(strlen(cmd)+1));
     strcpy(copy_cmd,cmd);
     char* rest;
@@ -680,7 +695,7 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
             *(argv+nbr_mots)=NULL;
 
             //execution de la commande externe en arrière plan
-            if(background){
+            if(background||isPipe){
                 if(execvp(mot, argv)==-1){//si l'execution ne marche pas on écrit le message d'erreur qui convient
                         last_return_value=1;
                         if(errno == ENOENT){
@@ -702,6 +717,7 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                         }
             }
             else{
+            
             pid_t fils;
             //on crée le processus fils qui executera la commande
             switch(fils=fork()){
@@ -759,6 +775,8 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
                     }
                     break;
                 }
+
+                
             }
             //on libère la mémoire allouée pour le tableau
             for(int i = 0; i<nbr_mots;++i){
@@ -850,7 +868,7 @@ int main(){
         }
         
         // on récupère la ligne tapée par l'utilisateur et on l'évalue
-        evaluate_ligne(ligne, previous_path, prompt_buffer,jobsList,&jobsListSize);
+        evaluate_ligne(ligne, previous_path, prompt_buffer,jobsList,&jobsListSize,0,false);
        
         // on libère la mémoire allouée
         free(ligne);

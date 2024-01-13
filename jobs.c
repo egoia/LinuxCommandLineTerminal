@@ -13,8 +13,16 @@ struct Job createJob(pid_t pid,char* cmd,int status){
     processus.pid=pid;
     newJob.processus[0]=processus;
     newJob.nbOfProc=1;
+    newJob.isPipe=false;
     return newJob;
 }
+struct Processus createProc(pid_t pid,char* cmd){
+    struct Processus processus;
+    strcpy(processus.commande,cmd);
+    processus.pid=pid;
+    return processus;
+}
+
 
 int addProcToJob(struct Job* job,struct Processus newProc){
     job->processus[job->nbOfProc]=newProc;

@@ -134,23 +134,48 @@ int fg(int jobsId,struct Job* jobsList,int jobsListSize,int* nb_jobs){
             int status;
             jobsList[i].background=false;
             mon_kill(SIGCONT,job.pid,jobsList,jobsListSize,0);
-            tcsetpgrp(STDIN_FILENO,job.pid);
-            waitpid(job.pid, &status,WUNTRACED);
-            tcsetpgrp(STDIN_FILENO, getpgrp());
-            if(WIFEXITED(status)){//on récupère la valeur de retour du processus fils
-                majStatusJobs(job.pid,jobsList,-1,jobsListSize);//si le processus a terminé normalement on l'enleve de la liste des jobs
-                --(*nb_jobs);
+            if(jobsList[i].isPipe){
+                   
+                tcsetpgrp(STDIN_FILENO,job.pid);
+                while ((waitpid(-job.pid, &status, WUNTRACED)) > 0) {
+                    if(WIFSTOPPED(status)){  
+                        majStatusJobs(job.pid, jobsList, 2, jobsListSize);//si le processus à reçu le signal SIGSTP ou SIGSTOP on met le statut du jobs à 2(stopped)
+                        printJob(&job, 2, nb_jobs);//on affiche que le procesus à reçu  le signal stopped
+                        break;
+                    }
+                    else if(WIFSIGNALED(status)){
+                        majStatusJobs(job.pid, jobsList, -2, jobsListSize);//si le processus à reçu le signal SIGSTP ou SIGSTOP on met le statut du jobs à 2(stopped)
+                        printJob(&job, 2, nb_jobs);//on affiche que le procesus à reçu  le signal stopped
+                        break;
+                    }
+                    
+                }
+                  if(WIFEXITED(status)){//on récupère la valeur de retour du processus fils
+                    majStatusJobs(job.pid,jobsList,-1,jobsListSize);//si le processus a terminé normalement on l'enleve de la liste des jobs
+                    --(*nb_jobs);
+                }
+                    
+                tcsetpgrp(STDIN_FILENO, getpgrp());
             }
-            else if(WIFSTOPPED(status)){
+            else {
+                tcsetpgrp(STDIN_FILENO,job.pid);
+                waitpid(job.pid, &status,WUNTRACED);
+                tcsetpgrp(STDIN_FILENO, getpgrp());
+                if(WIFEXITED(status)){//on récupère la valeur de retour du processus fils
+                    majStatusJobs(job.pid,jobsList,-1,jobsListSize);//si le processus a terminé normalement on l'enleve de la liste des jobs
+                    --(*nb_jobs);
+                }
+                else if(WIFSTOPPED(status)){
 
-                majStatusJobs(job.pid, jobsList, 2, jobsListSize);//si le processus à reçu le signal SIGSTP ou SIGSTOP on met le statut du jobs à 2(stopped)
-                printJob(&job, 2, nb_jobs);//on affiche que le procesus à reçu  le signal stopped
+                    majStatusJobs(job.pid, jobsList, 2, jobsListSize);//si le processus à reçu le signal SIGSTP ou SIGSTOP on met le statut du jobs à 2(stopped)
+                    printJob(&job, 2, nb_jobs);//on affiche que le procesus à reçu  le signal stopped
+                }
+                else if(WIFSIGNALED(status)){
+                    majStatusJobs(job.pid, jobsList, -2, jobsListSize);//si le processus à reçu le signal SIGSTP ou SIGSTOP on met le statut du jobs à 2(stopped)
+                    printJob(&job, 2, nb_jobs);//on affiche que le procesus à reçu  le signal stopped
+                }
             }
-            else if(WIFSIGNALED(status)){
-                majStatusJobs(job.pid, jobsList, -2, jobsListSize);//si le processus à reçu le signal SIGSTP ou SIGSTOP on met le statut du jobs à 2(stopped)
-                printJob(&job, 2, nb_jobs);//on affiche que le procesus à reçu  le signal stopped
-            }
-        
+            
 
         }
     }

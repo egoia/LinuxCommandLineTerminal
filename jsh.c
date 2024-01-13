@@ -242,6 +242,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
 
     // les PIPES
     if(strstr(copy_line, " | ")){
+       
         int occ_pipe = nbr_occurrences(copy_line, "|");
        
         //on crée les pipes
@@ -256,9 +257,11 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
         
         //pour la premiere cmd on ne redirige pas l'entrée
         char* current_pos = strtok_r(copy_line2,"|", &rest2);
+        struct Job newJob;
         pid_t pgidF=fork();
         switch(pgidF){
             case 0:
+            signal_default();
                 setpgid(0,0);
                 dup2(tab_pipe[0][1], 1);
                 for(int i =0; i<occ_pipe; i++){
@@ -277,7 +280,12 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                 dup2(original_stdout, 1);
                 dup2(original_stderr, 2);
                 return 1;
-            default:
+            default: 
+                newJob=createJob(pgidF,ligne,1);
+                newJob.isPipe=true;
+                jobsList[jobsListSize]=newJob;
+                ++jobsListSize;
+                ++nb_jobs;
                 close(tab_pipe[0][1]);
                 current_pos = strtok_r(NULL,"|", &rest2);
                 break;
@@ -287,8 +295,10 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
         setpgid(pgidF,pgidF);
         int i = 0; // sert a savoir si c'est la derniere cmd
         while(current_pos!=NULL && i<occ_pipe-1){
-            switch(fork()){
+            pid_t pidF=fork();
+            switch(pidF){
                 case 0:
+                    signal_default();
                     setpgid(0,pgidF);
                     dup2(tab_pipe[i][0], 0);
                     dup2(tab_pipe[i+1][1], 1);
@@ -308,6 +318,8 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                     dup2(original_stderr, 2);
                     return 1;
                 default:
+                    struct Processus newProc=createProc(pidF,current_pos);
+                    addProcToJob(&newJob,newProc);
                     close(tab_pipe[i][0]);
                     close(tab_pipe[i+1][1]);
                     current_pos = strtok_r(NULL,"|", &rest2);
@@ -320,6 +332,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
         int pid;
         switch(pid=fork()){
             case 0:
+                signal_default();
                 setpgid(0,pgidF);
                 dup2(tab_pipe[occ_pipe-1][0], 0);
                 close(tab_pipe[occ_pipe-1][0]);
@@ -335,18 +348,32 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                 dup2(original_stderr, 2);
                 return 1;
             default:
+                //struct Processus newProc=createProc(pid,current_pos);
+                //addProcToJob(&newJob,newProc);
                 close(tab_pipe[occ_pipe-1][0]);
                 int status;
                 tcsetpgrp(STDIN_FILENO, pgidF);
-                while ((pid = waitpid(-pgidF, &status, 0)) > 0) {
-                    //gestion des signaux du pipe
-                    if (WIFEXITED(status)) {
-                        
+                while ((pid = waitpid(-pgidF, &status, WUNTRACED | WCONTINUED)) > 0) {
+                    if(WIFSTOPPED(status)){
+                        majStatusJobs(pgidF, jobsList, 2, jobsListSize);//si le processus à reçu le signal SIGSTP ou SIGSTOP on met le statut du jobs à 2(stopped)
+                        printJob(jobs+(jobsListSize-1), 2, &nb_jobs);//on affiche que le procesus à reçu  le signal stopped
+                        break;
                     }
-                    else{
+                    
+                }
+                 if(WIFEXITED(status)||WIFSIGNALED(status)){//on récupère la valeur de retour du processus fils
+                        //si le processus a été tué
+                        int sig=WTERMSIG(status);
+                        if(sig==15){
+                            fprintf(stderr,"Terminated\n");
+                        }
+                        last_return_value = WEXITSTATUS(status);
+                        majStatusJobs(pgidF,jobsList,-1,jobsListSize);//si le processus a terminé normalement on l'enleve de la liste des jobs
+                        --nb_jobs;
+                        
                     
                     }
-                }
+                    
                 tcsetpgrp(STDIN_FILENO, getpgrp());
                 free(copy_line2);
                 free(copy_line);

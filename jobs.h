@@ -28,8 +28,11 @@ struct Job {
     bool gotSig;
     struct Processus processus[100];
     int nbOfProc;
+    bool isPipe;
 };
 
+int addProcToJob(struct Job* job,struct Processus newProc);
+struct Processus createProc(pid_t pid,char* cmd);
 int printJobsDone(struct Job * jobs,unsigned* size,int* nbJobs);
 struct Job createJob(pid_t pid,char* cmd,int status);
 int printJob(struct Job* job, int sortie, int* nb_jobs);

@@ -16,6 +16,7 @@ struct Job createJob(pid_t pid,char* cmd,int status){
     newJob.isPipe=false;
     return newJob;
 }
+//methode pour créer un processus
 struct Processus createProc(pid_t pid,char* cmd){
     struct Processus processus;
     strcpy(processus.commande,cmd);
@@ -23,7 +24,7 @@ struct Processus createProc(pid_t pid,char* cmd){
     return processus;
 }
 
-
+//methode pour ajouter un processus à un job
 int addProcToJob(struct Job* job,struct Processus newProc){
     job->processus[job->nbOfProc]=newProc;
     ++job->nbOfProc;
@@ -174,13 +175,12 @@ int printJobArborescence(struct Job* job,int* nb_jobs,char* cmd){
         }
     printf("[%d] %d %s %s\n", job->jobsId, job->pid, mot, job->commande);
     if(printProcessusFils(job->pid,job->commande,mot,false)==1){free(mot); return 1;;}
-    
-    for(int i =1;i<(job->nbOfProc)-1;i++){
+    for(int i =1;i<(job->nbOfProc)-1;i++){//affiche tout les processus du job
         struct Processus proc=job->processus[i];
-        printf("     |%d %s %s\n",job->processus->pid,mot,proc.commande);
+        printf("     |%d %s %s\n",proc.pid,mot,proc.commande);
         if(printProcessusFils(proc.pid,proc.commande,mot,true)==1){free(mot);return 1;}
     }
-    if(job->nbOfProc>1){
+    if(job->nbOfProc>1){//affiche le dernier processus
         struct Processus proc=job->processus[job->nbOfProc-1];
         printf("     %d %s %s\n",proc.pid,mot,proc.commande);
         if(printProcessusFils(proc.pid,proc.commande,mot,false)==1){free(mot);return 1;}
@@ -189,7 +189,7 @@ int printJobArborescence(struct Job* job,int* nb_jobs,char* cmd){
     return 0;
 }
 
-//fonction pour afficher tout les processus fils de ppid
+//fonction pour afficher tout les processus fils 
 int printProcessusFils(pid_t ppid ,char* cmd, char* status,bool isPipe){
     DIR *dir;
     struct dirent *entry;
@@ -202,6 +202,7 @@ int printProcessusFils(pid_t ppid ,char* cmd, char* status,bool isPipe){
         perror("Erreur lors de l'ouverture de /proc");
         return 1;
     }
+    //on parcourt tout le repertoire proc puis on regarde la ligne ppid du fichier status si c'est egale à ppid alors on l'affiche
     while ((entry = readdir(dir)) != NULL) {
         sprintf(ref, "/proc/%s",entry->d_name);  
         if (stat(ref, &st) == -1)perror("stat");

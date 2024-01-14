@@ -103,19 +103,41 @@ void procesusMaj(struct Job* jobs, unsigned jobsSize) {
     for (int i = 0; i < jobsSize; ++i) {
         if (jobs[i].status == 1 ||jobs[i].status == 2) { // Job en cours d'exécution
             int status;
-            pid_t wpid = waitpid(jobs[i].pid, &status, WNOHANG | WCONTINUED | WUNTRACED);
-            if (wpid == -1) {
-                perror("waitpid");
-            } 
-            else if (wpid != 0) { // Le processus fils a changé d'état
-                if (WIFCONTINUED(status)) {
-                    majStatusJobs(jobs[i].pid, jobs, 1, jobsSize); // Mettre à jour le statut du job
-                    printJob(&jobs[i], 2, &nb_jobs);
+            if(!jobs[i].isPipe){
+                pid_t wpid = waitpid(jobs[i].pid, &status, WNOHANG | WCONTINUED | WUNTRACED);
+                if (wpid == -1) {
+                    perror("waitpid");
+                } 
+                else if (wpid != 0) { // Le processus fils a changé d'état
+                    if (WIFCONTINUED(status)) {
+                        majStatusJobs(jobs[i].pid, jobs, 1, jobsSize); // Mettre à jour le statut du job
+                        printJob(&jobs[i], 2, &nb_jobs);
+                    }
+                    else if(WIFSTOPPED(status)){
+                            majStatusJobs(jobs[i].pid, jobs, 2, jobsSize); // Mettre à jour le statut du job
+                            printJob(&jobs[i], 2, &nb_jobs);//on affiche que le procesus à reçu  le signal stopped
+                    }
                 }
-                else if(WIFSTOPPED(status)){
-                        majStatusJobs(jobs[i].pid, jobs, 2, jobsSize); // Mettre à jour le statut du job
-                        printJob(&jobs[i], 2, &nb_jobs);//on affiche que le procesus à reçu  le signal stopped
+            }
+            else{
+                pid_t wpid;
+                while((wpid=waitpid(-jobs[i].pid, &status, WNOHANG | WCONTINUED | WUNTRACED))>0){
+                    if(WIFSTOPPED(status)){
+                            majStatusJobs(jobs[i].pid, jobs, 2, jobsSize); // Mettre à jour le statut du job
+                            break;
+                    }
                 }
+                if (wpid == -1) {
+                    perror("waitpidici ");
+                } 
+                else if (wpid != 0) { // Le processus fils a changé d'état
+                    if (WIFCONTINUED(status)) {
+                        majStatusJobs(jobs[i].pid, jobs, 1, jobsSize); // Mettre à jour le statut du job
+                        printJob(&jobs[i], 2, &nb_jobs);
+                    }
+
+                }
+
             }
         }
     }
@@ -257,11 +279,11 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
         
         //pour la premiere cmd on ne redirige pas l'entrée
         char* current_pos = strtok_r(copy_line2,"|", &rest2);
-        struct Job newJob;
+        struct Job newJob;//on cree la structure de job.
         pid_t pgidF=fork();
         switch(pgidF){
             case 0:
-            signal_default();
+                signal_default();
                 setpgid(0,0);
                 dup2(tab_pipe[0][1], 1);
                 for(int i =0; i<occ_pipe; i++){
@@ -281,7 +303,7 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                 dup2(original_stderr, 2);
                 return 1;
             default: 
-                newJob=createJob(pgidF,ligne,1);
+                newJob=createJob(pgidF,ligne,1);//on initialise notre job avec le pid du premier procesus du pipe.
                 newJob.isPipe=true;
                 jobsList[jobsListSize]=newJob;
                 ++jobsListSize;
@@ -292,14 +314,15 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
         }
         
 
-        setpgid(pgidF,pgidF);
+        setpgid(pgidF,pgidF);//on definis dans le pere le groupe du procesus de pgidF
         int i = 0; // sert a savoir si c'est la derniere cmd
         while(current_pos!=NULL && i<occ_pipe-1){
             pid_t pidF=fork();
+            
             switch(pidF){
                 case 0:
                     signal_default();
-                    setpgid(0,pgidF);
+                    setpgid(0,pgidF);//on place le fils dans le groupe pgidF
                     dup2(tab_pipe[i][0], 0);
                     dup2(tab_pipe[i+1][1], 1);
                     for(int i =0; i<occ_pipe; i++){
@@ -318,8 +341,8 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                     dup2(original_stderr, 2);
                     return 1;
                 default:
-                    struct Processus newProc=createProc(pidF,current_pos);
-                    addProcToJob(&newJob,newProc);
+                    struct Processus newProc=createProc(pidF,current_pos);//on crée un nouveau processus.
+                    addProcToJob(&jobsList[jobsListSize-1],newProc);//on place le nouveau processus dans le tableau de processus du job.
                     close(tab_pipe[i][0]);
                     close(tab_pipe[i+1][1]);
                     current_pos = strtok_r(NULL,"|", &rest2);
@@ -348,19 +371,23 @@ int evaluate_ligne(char* ligne, char* previous_path, char* prompt_buffer,struct 
                 dup2(original_stderr, 2);
                 return 1;
             default:
-                //struct Processus newProc=createProc(pid,current_pos);
-                //addProcToJob(&newJob,newProc);
+                struct Processus newProc=createProc(pid,current_pos);//on crée un nouveau processus.
+                addProcToJob(&jobsList[jobsListSize-1],newProc);//on place le nouveau processus dans le tableau de processus du job.
                 close(tab_pipe[occ_pipe-1][0]);
                 int status;
                 tcsetpgrp(STDIN_FILENO, pgidF);
-                while ((pid = waitpid(-pgidF, &status, WUNTRACED | WCONTINUED)) > 0) {
+                //On attend la fin ou l'interruption des processus dans le groupe pgidF
+                while ((pid = waitpid(-pgidF, &status, WUNTRACED)) > 0) {
+                    //on verifie si un processus a été arrêté
                     if(WIFSTOPPED(status)){
                         majStatusJobs(pgidF, jobsList, 2, jobsListSize);//si le processus à reçu le signal SIGSTP ou SIGSTOP on met le statut du jobs à 2(stopped)
                         printJob(jobs+(jobsListSize-1), 2, &nb_jobs);//on affiche que le procesus à reçu  le signal stopped
                         break;
                     }
                     
+
                 }
+
                  if(WIFEXITED(status)||WIFSIGNALED(status)){//on récupère la valeur de retour du processus fils
                         //si le processus a été tué
                         int sig=WTERMSIG(status);
@@ -721,7 +748,7 @@ void evaluate_cmd(char * cmd, int nbr_mots, char* previous_path, char* prompt_bu
             }
             *(argv+nbr_mots)=NULL;
 
-            //execution de la commande externe en arrière plan
+            //execution de la commande externe en arrière plan ou bien si elle est dans un pipe
             if(background||isPipe){
                 if(execvp(mot, argv)==-1){//si l'execution ne marche pas on écrit le message d'erreur qui convient
                         last_return_value=1;
